@@ -23,7 +23,11 @@ template = {
   forms: [{id,title,content}],               // 신규 사건 기본 개별 서식
   customFields: [{id,label,placeholder}],    // 모든 사건 공통 입력 항목
   globalForms: [{id,category,title,content}], // 📚 공통 서식 보관함(사건 무관)
-  importRoleMap: { [구분값]: 'complainant'|'accused'|'witness'|'skip' } // 외부 목록 관계인 구분값 대응표(8절 6), 기본 {}
+  personRoleFields: { [분류id]: [{id,name,defaultValue}] },  // 분류별 기본 필드 (기본 4종 + 사용자 분류)
+  customRoles: [{id:'role_…', label, icon}], // 사용자 분류(외부 목록 구분값으로 생김, ADR-0002), 기본 []
+  importKeys: { caseKeys: [{key, target, memo}],   // 외부 목록 키 설정(8절 9). target: 고정 칸 | 'people' | 'case:필드명'
+                peopleKeys: [{key, field, memo}] } // field: 관계인 필드 이름 | '구분'
+  // (2026-11-29 삭제) importRoleMap / importMapping / importPeopleMap — 정규화 때 importKeys 로 이전·초기화
 }
 case = {
   id, caseNumber, status, title,
@@ -35,7 +39,8 @@ case = {
                todayDate,todayOrder}],       // 오늘 할 일 지정(선택): 'YYYY-MM-DD', 정렬순서
   forms: [{id,title,content}],               // 사건별 서식 (템플릿에서 복제)
   customValues: { [customField.id]: string },
-  priorityOrder?: number                     // 전광판(다음 할 일) 드래그 순서
+  priorityOrder?: number,                    // 전광판(다음 할 일) 드래그 순서
+  people: [{id, role, subLabel, slug, label, fieldValues, removedFieldIds, extraFields}] // role = 'case'|'complainant'|'accused'|'witness'|사용자 분류 id
 }
 ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화면 D-day 위젯(9절)
 ```
@@ -111,6 +116,18 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
    - 사람 목록(`objpnInfoVo`) 키 기본 매핑 `DBCore.EXTERNAL_DEFAULT_PEOPLE_MAP`: `trprSe`→구분, `kornNm`→이름, `mtelno`→연락처, `enrrn`→주민번호. **나머지 사람 키는 '사용 안 함' + 숨김**(사람 목록 아래 "N개 숨김 [모두 보기]", `toggleExternalPeopleKeys`). 키 이름 추측(`eiGuessPersonSubKey`)은 삭제.
    - 저장 필드명은 한글 유지(서식 변수 `{{피고소인1.이름}}` 그대로). `importPeopleMap` 도 이제 **기본과 다른 것만** 기억(`DBCore.externalPeopleDefault`). 예전 버전이 통째로 저장한 값(예: 주소 추측)은 그대로 남으므로, 원치 않는 사람 키가 보이면 한 번 '사용 안 함'으로 바꿔 가져오면 됨.
    - 테스트: `db-core.test.js` S8, `entry-points.test.js` E(사람 키 4개만 매핑·나머지 숨김·모두 보기).
+
+9. **관계인 분류 자동 생성 + 키 설정 화면** (2026-11-29, 사용자 요청: "다 참고인으로, 이름만 들어감 → 지정한 정보가 제 위치로", ADR-0002). **6의 '구분값 → 기존 4종 대응표', 7·8의 '기억(importMapping/importPeopleMap)'을 대체.**
+   - **원인 처리**: 예전에 통째로 저장된 사람 키 매핑(`importPeopleMap`)·대응표(`importRoleMap`)를 정규화 때 삭제 → 기본 4개(`trprSe`=구분, `kornNm`=이름, `mtelno`=연락처, `enrrn`=주민번호)가 다시 적용됨. 사건 키 매핑(`importMapping`)은 키 설정으로 이전.
+   - **분류**: 구분값이 기존 분류 이름/하위 분류와 글자까지 같으면 그 분류, 아니면 그 이름으로 **새 분류**(`template.customRoles`, 빈 구분값은 '미분류'). 낱말 추측 삭제. 가져오기 창엔 미리보기만("피의자 → 🆕 새 분류", "진정인 → 기존 분류: 고소인"). 새 분류 필드 = 매핑한 사람 필드, 이후 값이 온 새 필드는 그 분류에만 추가.
+   - **같은 사람 판정**(같은 분류 안에서만): 주민번호 → 연락처 → 이름(`DBCore.isSamePerson`). 하이픈·공백 무시, `*` 가린 번호는 비교 안 함. 다른 분류면 이름이 같아도 따로(동명이인·쌍방 사건, 사용자 결정).
+   - **키 설정**(`template.importKeys`, 템플릿 설정 "4. 외부 사건목록 가져오기 — 키 설정"): [사건 키] 키·대상·메모, [사람 키] 키·필드 이름(직접 입력, `구분`=분류 판단)·메모. 중첩 경로는 점(.)으로(`addrInfo.roadAddr`). 처음 값 = 기존 기본 매핑. **이 설정이 유일한 기준** — 가져오기 창엔 등록된 키만 자동 선택·표시, 나머지는 [모두 보기]. 창에서 바꾼 매핑은 가져올 때 설정에 반영(`DBCore.rememberExternalMapping`: 사용 안 함 → 줄 삭제, 있던 키 → 대상만 변경·메모 유지, 없던 키 → 줄 추가).
+   - **사건 키의 직접 입력 항목은 사건공통 관계인 필드**(`case:필드명` → `{{사건.필드명}}`). 원래 '공통 입력 항목(customFields)'으로 하기로 했으나 그 UI가 10절에서 제거돼 값이 안 보이므로 바꿈(2026-11-29 구현 중 판단, 사용자에게 보고).
+   - 템플릿 설정 3번에서 사용자 분류 추가·이름 변경(식별자는 유지)·삭제(관계인이 있으면 불가). '기본 템플릿 복원'은 사용자 분류·키 설정 유지.
+   - 같은 파일을 다시 골라도 불러오도록 파일 입력값을 비움(전엔 change 가 안 일어나 무반응).
+   - 이미 예전 방식(참고인·이름만)으로 들어간 사건은 자동 수정 안 함 → 삭제 후 다시 가져오기(사용자 결정).
+   - 예시 파일: `samples/external-import-sample.json` (가상 데이터 4건 — 피의자·피해자·피혐의자·목격자·피고발인·구분 없음, 같은 이름 '불상' 2명, 가린 주민번호, 사람 안 중첩 주소 `addrInfo.roadAddr`·`telno`·`emlAddr` 는 기본 키 설정에 없음 → 키 설정 테스트용).
+   - 테스트: `db-core.test.js` S7·S8·S9, `entry-points.test.js` E·R1. **검증 안 됨**: 사용자의 실제 내부 시스템 파일(키 이름은 사용자가 말해준 대로).
 
 - 검증: Playwright로 중첩 경로 자동탐지·수동 지정, 필드 매핑, 상태 정규화, 중복 사건번호 스킵, 템플릿 체크리스트·사건공통 관계인 자동 적용, quine 저장 함수 정상 동작, **null뿐인 키 숨김/모두 보기 토글, 다중 값 샘플 표시, 여러 키의 참고사항 합산(덮어쓰지 않음), 접수일자→createdAt 매핑**까지 확인(22건). **검증 안 됨**: 사용자의 실제 내부 시스템 JSON 스키마.
 - 참고: 동일한 URL-fetch/CORS 우회/키 선별/콘솔 스크립트 개념은 독립 파일 `case-import.html`(및 `json-viewer.html`)에도 있음 — 그쪽은 이 모달과 무관하게 더 많은 옵션(URL 직접 fetch, 클립보드 자동 붙여넣기, 사건별 상세조회, 정규식 값 변환)을 가진 범용 도구로 유지됨. 지금 사용자가 원한 건 사건 관리 노트에 바로 통합된 가장 단순한 버전.
@@ -253,6 +270,7 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
 5. 검증 시 기억: 샘플 데이터는 첫 로드 때 `getInitialSampleCases()` 로 생성. 저장소의 `case-note.html` 은 `#embedded-db-b64` 가 비어 있음(사용자가 쓰던 저장본은 데이터가 들어 있음).
 
 ## 7. 이력(요약)
+- (2026-11-29) 외부 목록: 관계인 분류를 구분값 기준으로 자동 생성(사용자 분류 `customRoles`, ADR-0002), 같은 사람 판정 주민번호→연락처→이름, 템플릿 설정에 키 설정(`importKeys`) 화면, 예전 사람 키 매핑·대응표 초기화, 예시 파일 `samples/external-import-sample.json`(8절 9).
 - (2026-11-26) 외부 목록: 중첩 JSON 재귀 펼침, 사람 목록 → 사건관계인(구분값 대응표 저장), 같은 사건번호는 빈 칸만 채우는 병합(8절 6).
 - (2026-11-26) 외부 목록 사건번호 10자리→`YYYY-NNNNN` 자동 변환(8절 5). 좌측 할 일 패널 목록이 길면 잘려서 아래가 안 보이던 문제 수정 — `#todoPanelTabBody` 가 패널 높이를 채우지 않아(flex 미지정) `.todo-scroll` 이 스크롤되지 않았음 → `flex:1; min-height:0; display:flex` 추가.
 JSON v1 공유·병합 가져오기 → 죄명/범죄사실 + 좌측 할 일 패널 + 파스텔 UI → ☆ 오늘 할 일 지정 + 📚 공통서식보관함 이식.

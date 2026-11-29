@@ -149,50 +149,70 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(f(' 2026-11111 ') === '2026-11111' && f('abc') === 'abc' && f(null) === '', 'S6 다른 형식은 그대로(공백만 제거)');
 }
 
-// ---- S7: 외부 목록 한 건 반영(applyExternalCase) — 새 사건 / 기존 사건 빈 칸만 채움 / 관계인 병합
+// ---- S7: 외부 목록 한 건 반영(applyExternalCase) — 새 사건 / 기존 사건 빈 칸만 / 분류 자동(ADR-0002) / 같은 사람 판정
 {
   const tpl = D.normalizeTemplate({});
-  ok(D.guessPersonRole('피혐의자', tpl) === 'accused' && D.guessPersonRole('피해자', tpl) === 'complainant'
-     && D.guessPersonRole('진정인', tpl) === 'complainant' && D.guessPersonRole('참고인', tpl) === 'witness', 'S7 구분값 낱말 추측');
-  ok(D.guessPersonRole('피해자', D.normalizeTemplate({ importRoleMap: { 피해자: 'witness' } })) === 'witness', 'S7 저장된 대응표가 우선');
-  ok(same(D.normalizeTemplate({}).importRoleMap, {}), 'S7 importRoleMap 기본값 {}');
+  ok(D.classifyPersonLabel(tpl, '고소인') === 'complainant' && D.classifyPersonLabel(tpl, '진정인') === 'complainant'
+     && D.classifyPersonLabel(tpl, '피진정인') === 'accused' && D.classifyPersonLabel(tpl, '참고인') === 'witness', 'S7 기존 분류 이름·하위 분류와 글자까지 같으면 그 분류');
+  ok(D.classifyPersonLabel(tpl, '피의자') === null && D.classifyPersonLabel(tpl, '피해자') === null && D.classifyPersonLabel(tpl, '사건공통') === null
+     && D.classifyPersonLabel(tpl, '') === null, 'S7 낱말 추측 없음(피의자·피해자는 새 분류), 사건공통은 대상 아님');
+  const tplBefore = JSON.stringify(tpl);
 
-  const inc = { fields: { caseNumber: '2026-11111', crimeFact: '범죄사실', reference: 'memo: 메모' },
-    people: [{ role: 'accused', label: '피혐의자', values: { 이름: '불상', 연락처: '010-1', 주민번호: '820101' } },
-             { role: 'accused', label: '피혐의자', values: { 이름: '불상', 연락처: '010-2' } },
-             { role: 'witness', label: '목격자', values: { 이름: '김', 주민번호: '9001' } }] };
-  const r = D.applyExternalCase(tpl, null, clone(inc), { now: NOW });
-  const c = r.case, nameOf = (p, n) => { const f = tpl.personRoleFields[p.role].find(x => x.name === n); return f ? p.fieldValues[f.id] : (p.extraFields.find(x => x.name === n) || {}).value; };
-  const acc = c.people.filter(p => p.role === 'accused');
+  const inc = { fields: { caseNumber: '2026-11111', crimeFact: '범죄사실', reference: '메모', caseFields: { 접수일시: '2026-01-01' } },
+    people: [{ label: '피의자', values: { 이름: '불상', 연락처: '010-1111-1111', 주민번호: '820101-1234567' } },
+             { label: '피의자', values: { 이름: '불상', 연락처: '010-2222-2222' } },
+             { label: '참고인', values: { 이름: '김목격', 주민번호: '900101-1000000' } },
+             { label: '', values: { 이름: '구분없음' } }] };
+  const r = D.applyExternalCase(tpl, null, clone(inc), { now: NOW, fieldNames: ['이름', '연락처', '주민번호'] });
+  const t1 = r.template, c = r.case;
+  const nameOf = (t, p, n) => { const f = t.personRoleFields[p.role].find(x => x.name === n); return f ? p.fieldValues[f.id] : (p.extraFields.find(x => x.name === n) || {}).value; };
+  ok(JSON.stringify(tpl) === tplBefore, 'S7 입력 템플릿은 바꾸지 않음');
+  ok(r.templateChanged && t1.customRoles.map(x => x.label).join() === '피의자,미분류', 'S7 새 분류 생성(피의자, 빈 구분값은 미분류): ' + t1.customRoles.map(x => x.label));
+  const sus = t1.customRoles[0];
+  ok(same(t1.personRoleFields[sus.id].map(f => f.name), ['이름', '연락처', '주민번호']), 'S7 새 분류 기본 필드 = 매핑한 필드');
+  const accs = c.people.filter(p => p.role === sus.id);
   ok(r.isNew && c.caseNumber === '2026-11111' && c.crimeFact === '범죄사실' && c.title === '' && c.forms.length === 0, 'S7 새 사건 + 값 반영');
-  ok(acc.length === 2 && acc[0].slug === '피고소인1' && acc[1].slug === '피고소인2' && acc[0].label === '피혐의자', 'S7 같은 이름(불상) 2명은 따로, 식별자 자동');
-  ok(nameOf(acc[0], '연락처') === '010-1' && nameOf(acc[1], '연락처') === '010-2' && nameOf(acc[0], '주민번호') === '820101', 'S7 한글 필드에 값');
+  ok(accs.length === 2 && accs[0].slug === '피의자1' && accs[1].slug === '피의자2' && accs[0].label === '피의자' && accs[0].subLabel === '피의자', 'S7 같은 이름(불상)·다른 번호 2명은 따로, 식별자 분류명+번호');
+  ok(nameOf(t1, accs[0], '연락처') === '010-1111-1111' && nameOf(t1, accs[0], '주민번호') === '820101-1234567' && nameOf(t1, accs[1], '연락처') === '010-2222-2222', 'S7 각 필드가 제 위치에');
   const w = c.people.find(p => p.role === 'witness');
-  ok(w && nameOf(w, '주민번호') === '9001' && w.extraFields.some(f => f.name === '주민번호'), 'S7 역할에 없는 필드는 추가 필드로');
-  ok(same(D.normalizeCase(clone(c), tpl, 'x'), c), 'S7 결과는 이미 정규화됨');
+  ok(w && nameOf(t1, w, '주민번호') === '900101-1000000' && t1.personRoleFields.witness.some(f => f.name === '주민번호') && !w.extraFields.length, 'S7 분류에 없는 필드는 그 분류의 기본 필드로 추가');
+  ok(!t1.personRoleFields.accused.some(f => f.name === '주민번호' && f.id.indexOf('pf_acc') === -1), 'S7 값이 안 온 분류엔 필드 추가 안 함');
+  const cp = c.people.find(p => p.role === 'case');
+  ok(nameOf(t1, cp, '접수일시') === '2026-01-01', 'S7 사건 키 case:필드 → 사건공통 필드');
+  ok(same(D.normalizeCase(clone(c), t1, 'x'), c) && same(D.normalizeTemplate(clone(t1)), t1), 'S7 결과는 이미 정규화됨');
 
-  // 기존 사건: 작성된 칸은 유지, 빈 칸만
+  // 기존 사건: 작성된 칸 유지, 빈 칸만. 같은 사람 판정: 주민번호 → 연락처 → 이름 (같은 분류 안에서만)
   const ex = clone(c); ex.crimeFact = '손으로 쓴 범죄사실'; ex.charge = '';
-  const f1 = tpl.personRoleFields.accused.find(x => x.name === '연락처').id;
-  ex.people.find(p => p.slug === '피고소인1').fieldValues[f1] = '직접입력';
-  ex.people.find(p => p.slug === '피고소인1').fieldValues[tpl.personRoleFields.accused.find(x => x.name === '주소').id] = '';
+  const fPhone = t1.personRoleFields[sus.id].find(x => x.name === '연락처').id;
+  ex.people.find(p => p.slug === '피의자2').fieldValues[fPhone] = '010-2222-2222';
   const inc2 = { fields: { caseNumber: '2026-11111', crimeFact: '새 범죄사실', charge: '사기', status: '종결' },
-    people: [{ role: 'accused', label: '피혐의자', values: { 이름: '불상', 연락처: '010-9', 주소: '서울' } },
-             { role: 'complainant', label: '진정인', values: { 이름: '홍길동' } }] };
+    people: [{ label: '피의자', values: { 이름: '홍길동', 주민번호: '8201011234567', 주소: '서울' } },      // 주민번호 같음(하이픈 무시) → 피의자1
+             { label: '피의자', values: { 이름: '불상', 연락처: '01022222222' } },                          // 연락처 같음 → 피의자2
+             { label: '피의자', values: { 이름: '불상', 주민번호: '820101-1******', 연락처: '010-3333-3333' } }, // 가린 주민번호 무시, 연락처 다름 → 새 사람
+             { label: '고소인', values: { 이름: '김목격' } },                                                // 다른 분류의 같은 이름 → 합치지 않음
+             { label: '진정인', values: { 이름: '홍길동' } }] };
   const before = JSON.stringify(ex);
-  const r2 = D.applyExternalCase(tpl, ex, inc2, { now: NOW });
-  const c2 = r2.case, a1 = c2.people.find(p => p.slug === '피고소인1');
-  ok(JSON.stringify(ex) === before, 'S7 입력 객체는 바꾸지 않음');
+  const r2 = D.applyExternalCase(t1, ex, inc2, { now: NOW, fieldNames: ['이름'] });
+  const t2 = r2.template, c2 = r2.case;
+  const s1 = c2.people.find(p => p.slug === '피의자1'), sAll = c2.people.filter(p => p.role === sus.id);
+  ok(JSON.stringify(ex) === before, 'S7 입력 사건은 바꾸지 않음');
   ok(!r2.isNew && c2.crimeFact === '손으로 쓴 범죄사실' && c2.charge === '사기' && c2.status === c.status, 'S7 기존 사건: 작성된 칸 유지, 빈 칸만 채움(상태 유지)');
-  ok(nameOf(a1, '연락처') === '직접입력' && nameOf(a1, '주소') === '서울', 'S7 같은 이름 관계인: 작성된 값 유지, 빈 칸만 채움');
-  const comp = c2.people.find(p => p.role === 'complainant');
-  ok(comp && comp.slug === '고소인1' && comp.subLabel === '진정인' && r2.addedPeople === 1 && r2.filledPeople === 1 && r2.filledFields === 1, 'S7 없는 관계인은 추가(구분값이 하위 분류면 그대로), 건수 반환');
+  ok(nameOf(t2, s1, '이름') === '불상' && nameOf(t2, s1, '주소') === '서울', 'S7 주민번호 일치 → 같은 사람(이름 유지, 빈 칸만)');
+  ok(sAll.length === 3 && sAll[2].slug === '피의자3' && nameOf(t2, sAll[2], '연락처') === '010-3333-3333', 'S7 연락처 일치 → 같은 사람, 다른 번호 → 새 사람(가린 주민번호는 비교 안 함)');
+  const comps = c2.people.filter(p => p.role === 'complainant');
+  ok(comps.length === 2 && comps[1].subLabel === '진정인' && c2.people.filter(p => p.role === 'witness').length === 1, 'S7 다른 분류의 같은 이름은 합치지 않음, 하위 분류 유지');
+  ok(r2.addedPeople === 3 && r2.filledPeople === 1 && r2.filledFields === 1, 'S7 건수 반환: ' + [r2.addedPeople, r2.filledPeople, r2.filledFields]);
+  // isSamePerson 단독: 주민번호 다르면 연락처가 같아도 다른 사람
+  const pp = c2.people.find(p => p.slug === '피의자1');
+  ok(!D.isSamePerson(pp, t2, { 주민번호: '000000-0000000', 연락처: nameOf(t2, pp, '연락처'), 이름: '불상' }) && D.isSamePerson(pp, t2, { 주민번호: '820101-1234567' })
+     && D.isSamePerson(pp, t2, { 이름: '불상' }) && !D.isSamePerson(pp, t2, {}), 'S7 주민번호가 둘 다 있으면 주민번호로만 판정');
 }
 
-// ---- S8: 외부 목록 기본 매핑·제목 조합('불상')·참고사항 빈 줄 이어붙이기·매핑 기억 (8절 7)
+// ---- S8: 외부 목록 키 설정(importKeys) — 처음 값·매핑·제목 조합('불상')·참고사항 이어붙이기·창에서 바꾼 매핑 반영 (8절 9)
 {
   const tpl = D.normalizeTemplate({});
-  ok(same(tpl.importMapping, {}) && same(tpl.importPeopleMap, {}), 'S8 importMapping/importPeopleMap 기본값 {}');
+  ok(tpl.importMapping === undefined && tpl.importPeopleMap === undefined && tpl.importRoleMap === undefined, 'S8 예전 매핑 속성 없음');
+  ok(tpl.importKeys.caseKeys.length === 9 && same(tpl.importKeys.peopleKeys.map(r => r.key + '=' + r.field), ['trprSe=구분', 'kornNm=이름', 'mtelno=연락처', 'enrrn=주민번호']), 'S8 키 설정 처음 값 = 기본 매핑');
   const keys = ['rno', 'rcptCivPvsCd', 'susInfo', 'victInfo', 'caseMemoCn', 'etcCd', 'detail.data.caseInfoVo.caseRltnEncn',
     'detail.data.caseInfoVo.dclrEncn', 'detail.data.caseInfoVo.rcptCrmeName', 'detail.data.objpnInfoVo'];
   const kinds = { 'detail.data.objpnInfoVo': 'list' };
@@ -201,31 +221,57 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
      && init.mapping.victInfo === 'titleVictim' && init.mapping['detail.data.caseInfoVo.rcptCrmeName'] === 'charge'
      && init.mapping['detail.data.caseInfoVo.caseRltnEncn'] === 'crimeFact' && init.mapping.caseMemoCn === 'reference'
      && init.mapping['detail.data.caseInfoVo.dclrEncn'] === 'reference' && init.mapping['detail.data.objpnInfoVo'] === 'people'
-     && init.mapping.etcCd === 'skip', 'S8 기본 매핑');
+     && init.mapping.etcCd === 'skip', 'S8 키 설정대로 매핑');
   ok(init.missing.length === 0, 'S8 빠진 키 없음');
-  ok(same(D.externalMappingFor(['rno', 'caseMemoCn'], {}, tpl).missing.length, 7), 'S8 파일에 없는 기본 키 목록');
+  ok(D.externalMappingFor(['rno', 'caseMemoCn'], {}, tpl).missing.length === 7, 'S8 파일에 없는 설정 키 목록');
   ok(D.externalMappingFor(['detail.data.objpnInfoVo'], {}, tpl).mapping['detail.data.objpnInfoVo'] === 'skip', 'S8 값 키에는 사람 목록 매핑 안 함');
+  ok(same(D.externalPeopleMappingFor(['trprSe', 'kornNm', 'addrNm'], tpl), { trprSe: '구분', kornNm: '이름', addrNm: 'skip' }), 'S8 사람 키 매핑 = 설정, 나머지 사용 안 함');
 
   const row = { rno: '2026011111', rcptCivPvsCd: '진정', susInfo: null, victInfo: '홍길동', caseMemoCn: '메모',
     'detail.data.caseInfoVo.caseRltnEncn': '범죄사실', 'detail.data.caseInfoVo.dclrEncn': '사건개요', 'detail.data.caseInfoVo.rcptCrmeName': '사기' };
-  const f = D.buildExternalFields(init.mapping, k => row[k]);
+  const f = D.buildExternalFields(init.mapping, k => row[k], tpl);
   ok(f.title === '[진정] 사기 - 불상 / 홍길동', 'S8 제목 조합, null 은 불상: ' + f.title);
   ok(f.charge === '사기' && f.crimeFact === '범죄사실' && f.reference === '사건개요\n\n메모' && f.caseNumber === undefined, 'S8 죄명·범죄사실·참고사항(사건개요→빈 줄→메모, 키 이름 없음)');
-  const f2 = D.buildExternalFields(init.mapping, k => (k === 'rno' ? '1' : undefined));
+  const f2 = D.buildExternalFields(init.mapping, k => (k === 'rno' ? '1' : undefined), tpl);
   ok(f2.title === '[불상] 불상 - 불상 / 불상' && f2.charge === undefined && f2.reference === undefined, 'S8 값이 전부 없으면 제목만 불상, 다른 칸은 비움');
   ok(D.composeExternalTitle({ clue: ' ', charge: '절도' }) === '[불상] 절도 - 불상 / 불상', 'S8 빈 문자열도 불상');
+  const f3 = D.buildExternalFields({ a: 'case:접수일시', b: 'case:접수일시' }, k => k.toUpperCase(), tpl);
+  ok(same(f3.caseFields, { 접수일시: 'A\n\nB' }), 'S8 case:필드 → caseFields(빈 줄로 이어붙임)');
 
-  const t2 = D.normalizeTemplate({});
-  const changed = Object.assign({}, init.mapping, { etcCd: 'remarks', caseMemoCn: 'skip' });
-  D.rememberExternalMapping(t2, changed, { trprSe: '구분', kornNm: '이름', addrNm: '주소', mtelno: 'skip', etcP: 'skip' });
-  ok(same(t2.importMapping, { etcCd: 'remarks', caseMemoCn: 'skip' }) && same(t2.importPeopleMap, { addrNm: '주소', mtelno: 'skip' }), 'S8 기본과 다른 매핑만 기억(사람 키 포함)');
-  ok(D.externalPeopleDefault('trprSe') === '구분' && D.externalPeopleDefault('kornNm') === '이름' && D.externalPeopleDefault('mtelno') === '연락처'
-     && D.externalPeopleDefault('enrrn') === '주민번호' && D.externalPeopleDefault('addrNm') === 'skip', 'S8 사람 키 기본 매핑 4개, 나머지 사용 안 함');
-  const again = D.externalMappingFor(keys, kinds, t2);
-  ok(again.mapping.etcCd === 'remarks' && again.mapping.caseMemoCn === 'skip' && again.mapping.rno === 'caseNumber', 'S8 기억한 매핑이 기본보다 우선');
-  ok(D.externalMappingFor(['rno'], {}, t2).missing.indexOf('caseMemoCn') === -1 && D.externalMappingFor(['rno'], {}, t2).missing.indexOf('etcCd') !== -1, 'S8 사용 안 함으로 바꾼 키는 빠져도 안내 안 함, 새로 고른 키는 안내');
-  D.rememberExternalMapping(t2, { caseMemoCn: 'reference' }, { mtelno: '연락처' });
-  ok(t2.importMapping.caseMemoCn === undefined && t2.importPeopleMap.mtelno === undefined, 'S8 기본으로 되돌리면 기억 지움');
+  // 창에서 바꾼 매핑 → 설정 반영 (새 템플릿 반환, 입력 불변)
+  const t0 = clone(tpl);
+  t0.importKeys.caseKeys[0].memo = '사건번호 10자리';
+  const changed = Object.assign({}, init.mapping, { etcCd: 'case:기타코드', caseMemoCn: 'skip', rno: 'caseNumber' });
+  const t2 = D.rememberExternalMapping(t0, changed, { trprSe: '구분', kornNm: '이름', addrInfo_roadAddr: '주소', mtelno: 'skip' });
+  ok(t0.importKeys.caseKeys.length === 9, 'S8 입력 템플릿 불변');
+  const ck = t2.importKeys.caseKeys;
+  ok(ck.find(r => r.key === 'etcCd').target === 'case:기타코드' && !ck.some(r => r.key === 'caseMemoCn') && ck.find(r => r.key === 'rno').memo === '사건번호 10자리', 'S8 사건 키: 추가·삭제(사용 안 함)·메모 유지');
+  const pk = t2.importKeys.peopleKeys;
+  ok(pk.find(r => r.key === 'addrInfo_roadAddr').field === '주소' && !pk.some(r => r.key === 'mtelno') && pk.some(r => r.key === 'enrrn'), 'S8 사람 키: 추가·삭제, 파일에 없던 키는 유지');
+  ok(D.externalMappingFor(['etcCd'], {}, t2).mapping.etcCd === 'case:기타코드', 'S8 다음 가져오기에 반영');
+}
+
+// ---- S9: 사용자 분류(customRoles)·키 설정 정규화·예전 설정 이전·공유 JSON (ADR-0002)
+{
+  const old = D.normalizeTemplate({ importMapping: { etcCd: 'remarks', caseMemoCn: 'skip' }, importPeopleMap: { mtelno: 'skip', trprSe: 'skip' }, importRoleMap: { 피의자: 'accused' } });
+  const ck = old.importKeys.caseKeys;
+  ok(ck.find(r => r.key === 'etcCd').target === 'remarks' && !ck.some(r => r.key === 'caseMemoCn'), 'S9 예전 사건 키 매핑은 키 설정으로 이전');
+  ok(old.importKeys.peopleKeys.find(r => r.key === 'mtelno').field === '연락처' && old.importKeys.peopleKeys.find(r => r.key === 'trprSe').field === '구분'
+     && old.importRoleMap === undefined && old.importPeopleMap === undefined, 'S9 예전 사람 키 매핑·대응표는 초기화(기본 4개 다시 적용)');
+  ok(same(D.normalizeTemplate(clone(old)), old), 'S9 멱등');
+  const t = D.normalizeTemplate({ customRoles: [{ id: 'role_a', label: ' 피의자 ' }, { id: 'complainant', label: '가짜' }, { label: '' }, 'x'],
+    importKeys: { caseKeys: [{ key: 'rno', target: 'caseNumber' }, { key: '', target: 'charge' }, { key: 'z', target: '엉뚱' }, { key: 'rno', target: 'charge' }],
+                  peopleKeys: [{ key: 'kornNm', field: '이름', memo: '성명' }, { key: 'q', field: '' }] } });
+  ok(t.customRoles.length === 1 && t.customRoles[0].label === '피의자' && t.customRoles[0].icon && same(t.personRoleFields.role_a, []), 'S9 사용자 분류 정규화(빈·중복·기본 키 제외, 필드 목록 생성)');
+  ok(t.importKeys.caseKeys.length === 1 && t.importKeys.peopleKeys.length === 1 && t.importKeys.peopleKeys[0].memo === '성명', 'S9 키 설정 정규화(빈 키·잘못된 대상·중복 제외, 메모 유지)');
+  ok(D.roleOrder(t).join() === 'case,complainant,accused,witness,role_a' && D.roleInfo(t, 'role_a').label === '피의자' && D.roleInfo(t, 'nope') === null, 'S9 roleOrder/roleInfo');
+  ok(D.slugBase('피의자(법인)') === '피의자법인' && D.slugBase('()') === '관계인', 'S9 식별자 이름은 한글·영문·숫자·밑줄만');
+  // 사용자 분류 관계인이 있는 사건: 정규화·공유 JSON 왕복에서 유지
+  const db = D.normalizeDB({ template: t, cases: [{ id: 'c1', people: [{ role: 'role_a', fieldValues: {} }] }] }, { now: NOW });
+  ok(db.cases[0].people.find(p => p.role === 'role_a').slug === '피의자1', 'S9 사용자 분류 관계인 식별자 기본값');
+  const share = D.toShareJson(db, { exportedAt: NOW });
+  const back = D.applyShareJson(D.normalizeDB({}, { now: NOW }), JSON.parse(JSON.stringify(share)), 'merge', { now: NOW }).db;
+  ok(back.template.customRoles.some(r => r.id === 'role_a') && Array.isArray(back.template.personRoleFields.role_a) && back.cases[0].people.some(p => p.role === 'role_a'), 'S9 공유 JSON 병합에 사용자 분류 포함');
 }
 
 finish();

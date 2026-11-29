@@ -1,0 +1,255 @@
+[
+  {
+    "rno": "2026011111",
+    "rcptCivPvsCd": "고소",
+    "susInfo": "불상",
+    "victInfo": "김가상",
+    "caseMemoCn": "범행 계좌 명의자 회신 대기",
+    "rcptYmd": "2026-11-01",
+    "prgsSttsNm": "수사중",
+    "detail": {
+      "data": {
+        "caseInfoVo": {
+          "rcptCrmeName": "사기",
+          "caseRltnEncn": "피의자는 2026. 10. 1.경 인터넷 중고거래 사이트에 노트북을 판매한다는 허위 글을 게시하고, 이를 보고 연락한 피해자로부터 대금 명목으로 120만 원을 송금받아 편취하였다.",
+          "dclrEncn": "피해자가 중고거래 사이트에서 노트북 구매 대금을 송금하였으나 물건을 받지 못했다며 고소함.",
+          "jrsdPlcNm": "가상경찰서"
+        },
+        "objpnInfoVo": [
+          {
+            "trprSe": "피의자",
+            "kornNm": "불상",
+            "mtelno": "010-0000-1111",
+            "enrrn": "820101-1******",
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "피의자",
+            "kornNm": "불상",
+            "mtelno": "010-0000-2222",
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "피해자",
+            "kornNm": "김가상",
+            "mtelno": "010-1234-0001",
+            "enrrn": "900101-1000001",
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": "서울특별시 가상구 테스트로 1",
+              "zipCd": "04524"
+            },
+            "emlAddr": "test1@example.invalid",
+            "objpnSn": null
+          },
+          {
+            "trprSe": "고소인",
+            "kornNm": "김가상",
+            "mtelno": "010-1234-0001",
+            "enrrn": "900101-1000001",
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": "서울특별시 가상구 테스트로 1",
+              "zipCd": "04524"
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "rno": "2026011112",
+    "rcptCivPvsCd": "진정",
+    "susInfo": "이예시",
+    "victInfo": "박샘플",
+    "caseMemoCn": null,
+    "rcptYmd": "2026-11-02",
+    "prgsSttsNm": "수사중",
+    "detail": {
+      "data": {
+        "caseInfoVo": {
+          "rcptCrmeName": "폭행",
+          "caseRltnEncn": "피의자는 2026. 10. 15. 22:00경 가상시 소재 주점 앞에서 피해자와 말다툼을 하던 중 손으로 피해자의 얼굴을 1회 때려 폭행하였다.",
+          "dclrEncn": "주점 앞 다툼 중 폭행당했다는 진정.",
+          "jrsdPlcNm": "가상경찰서"
+        },
+        "objpnInfoVo": [
+          {
+            "trprSe": "피진정인",
+            "kornNm": "이예시",
+            "mtelno": "010-2222-0002",
+            "enrrn": "850505-1000002",
+            "telno": "031-000-0002",
+            "addrInfo": {
+              "roadAddr": "경기도 가상시 샘플로 22",
+              "zipCd": "04524"
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "진정인",
+            "kornNm": "박샘플",
+            "mtelno": "010-3333-0003",
+            "enrrn": "920202-2000003",
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "참고인",
+            "kornNm": "최목격",
+            "mtelno": "010-4444-0004",
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": "경기도 가상시 샘플로 30",
+              "zipCd": "04524"
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "rno": "2026001234",
+    "rcptCivPvsCd": "인지",
+    "susInfo": "불상",
+    "victInfo": null,
+    "caseMemoCn": "CCTV 확보 예정",
+    "rcptYmd": "2026-11-04",
+    "prgsSttsNm": "수사중",
+    "detail": {
+      "data": {
+        "caseInfoVo": {
+          "rcptCrmeName": "절도",
+          "caseRltnEncn": "피의자는 2026. 11. 2. 14:00경 가상시 소재 편의점에서 진열대 위 물품을 몰래 가지고 가 절취하였다.",
+          "dclrEncn": null,
+          "jrsdPlcNm": "가상경찰서"
+        },
+        "objpnInfoVo": [
+          {
+            "trprSe": "피혐의자",
+            "kornNm": "불상",
+            "mtelno": null,
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "피해자",
+            "kornNm": "(주)가상편의점",
+            "mtelno": null,
+            "enrrn": null,
+            "telno": "031-000-0005",
+            "addrInfo": {
+              "roadAddr": "경기도 가상시 편의로 3",
+              "zipCd": "04524"
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "목격자",
+            "kornNm": "정목격",
+            "mtelno": "010-5555-0006",
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "rno": "2026011113",
+    "rcptCivPvsCd": "고발",
+    "susInfo": "한예제",
+    "victInfo": null,
+    "caseMemoCn": "",
+    "rcptYmd": "2026-11-03",
+    "prgsSttsNm": "수사중",
+    "detail": {
+      "data": {
+        "caseInfoVo": {
+          "rcptCrmeName": "업무방해",
+          "caseRltnEncn": "",
+          "dclrEncn": "고발장 접수 (사건개요만 있고 범죄사실 없음).",
+          "jrsdPlcNm": "가상경찰서"
+        },
+        "objpnInfoVo": [
+          {
+            "trprSe": "피고발인",
+            "kornNm": "한예제",
+            "mtelno": "010-6666-0007",
+            "enrrn": "880808-1000007",
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": "고발인",
+            "kornNm": "오고발",
+            "mtelno": "010-7777-0008",
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          },
+          {
+            "trprSe": null,
+            "kornNm": "구분없는사람",
+            "mtelno": "010-8888-0009",
+            "enrrn": null,
+            "telno": null,
+            "addrInfo": {
+              "roadAddr": null,
+              "zipCd": null
+            },
+            "emlAddr": null,
+            "objpnSn": null
+          }
+        ]
+      }
+    }
+  }
+]

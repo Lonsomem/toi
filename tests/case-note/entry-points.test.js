@@ -231,10 +231,10 @@ const LEGACY = {
     await p.evaluate(() => { app.cases[0].caseNumber = '2026-00001'; app.cases[0].crimeFact = '직접 쓴 범죄사실'; app.openExternalImportModal(); });
     await p.setInputFiles('#eiFileInput', file);
     const keys = await p.evaluate(() => ({ keys: app.externalImport.keys, peopleKey: app.externalImport.peopleKey,
-      sub: app.externalImport.peopleSubMap, roles: app.externalImport.roleMap, map: app.externalImport.mapping,
+      sub: app.externalImport.peopleSubMap, preview: (document.getElementById('eiRolePreview') || {}).textContent || '', map: app.externalImport.mapping,
       shown: Array.from(document.querySelectorAll('#eiKeyMapContainer b')).map(b => b.textContent) }));
     ok(keys.map.rno === 'caseNumber' && keys.map.rcptCivPvsCd === 'titleClue' && keys.map['detail.data.caseInfoVo.rcptCrmeName'] === 'charge'
-       && keys.map['detail.data.caseInfoVo.caseRltnEncn'] === 'crimeFact' && keys.map['detail.data.caseInfoVo.dclrEncn'] === 'reference' && keys.map.caseMemoCn === 'reference' && keys.map.etcNoise === 'skip', 'E 기본 매핑 자동 선택');
+       && keys.map['detail.data.caseInfoVo.caseRltnEncn'] === 'crimeFact' && keys.map['detail.data.caseInfoVo.dclrEncn'] === 'reference' && keys.map.caseMemoCn === 'reference' && keys.map.etcNoise === 'skip', 'E 키 설정대로 자동 선택');
     ok(keys.shown.indexOf('rno') !== -1 && keys.shown.indexOf('etcNoise') === -1 && keys.shown.indexOf('detail.data.caseInfoVo.otherCd') === -1, 'E 기본 매핑에 없는 키는 숨김');
     ok(keys.keys.includes('detail.data.caseInfoVo.dclrEncn') && keys.peopleKey === 'detail.data.objpnInfoVo', 'E 중첩 경로 펼침 + 사람 목록 자동 연결');
     ok(keys.sub.trprSe === '구분' && keys.sub.kornNm === '이름' && keys.sub.mtelno === '연락처' && keys.sub.enrrn === '주민번호'
@@ -242,27 +242,55 @@ const LEGACY = {
     ok(keys.shown.indexOf('kornNm') !== -1 && keys.shown.indexOf('addr') === -1 && keys.shown.indexOf('psnNoise') === -1, 'E 기본 매핑에 없는 사람 키는 숨김');
     const shownAll = await p.evaluate(() => { app.toggleExternalPeopleKeys(); const r = Array.from(document.querySelectorAll('#eiKeyMapContainer b')).map(b => b.textContent); app.toggleExternalPeopleKeys(); return r; });
     ok(shownAll.indexOf('addr') !== -1 && shownAll.indexOf('psnNoise') !== -1, 'E 사람 키 [모두 보기]');
-    ok(keys.roles['피혐의자'] === 'accused' && keys.roles['진정인'] === 'complainant', 'E 구분값 → 역할 기본값');
+    ok(/피혐의자[\s\S]*새 분류 '피혐의자'/.test(keys.preview) && /진정인[\s\S]*기존 분류: 🙋 고소인/.test(keys.preview) && !/select/i.test(keys.preview), 'E 구분값 → 분류 미리보기(선택칸 없음): ' + keys.preview.replace(/\s+/g, ' '));
     await p.evaluate(() => {
-      const setSel = (k, v) => app.updateExternalMapping(k, v);
-      setSel('etcNoise', 'remarks');
+      app.updateExternalMapping('etcNoise', 'remarks');
+      app.updateExternalPeopleSubMap('addr', '주소');   // 사람 키 추가 매핑 → 설정에 반영돼야 함
     });
     await p.click('#eiMappingSection button.btn-primary');
     const r = await p.evaluate(() => {
       const tpl = app.template, val = (pp, n) => { const f = tpl.personRoleFields[pp.role].find(x => x.name === n); return f ? pp.fieldValues[f.id] : ''; };
       const c1 = app.cases.find(c => c.caseNumber === '2026-11111'), c0 = app.cases.find(c => c.caseNumber === '2026-00001');
-      const acc = c1.people.filter(x => x.role === 'accused');
-      const form = app.resolveVariables('{{피고소인1.이름}}/{{피고소인1.연락처}}/{{피고소인2.연락처}}/{{고소인1.이름}}', c1);
-      return { n: app.cases.length, c1fact: c1.crimeFact, ref: c1.reference, acc: acc.length, form, title: c1.title, charge: c1.charge, saveMap: tpl.importMapping,
-        c0fact: c0.crimeFact, c0acc: c0.people.filter(x => x.role === 'accused').map(x => val(x, '이름')).join(','),
-        saved: tpl.importRoleMap['피혐의자'], msg: document.getElementById('eiImportMsg').textContent };
+      const role = tpl.customRoles.find(x => x.label === '피혐의자');
+      const acc = role ? c1.people.filter(x => x.role === role.id) : [];
+      const form = app.resolveVariables('{{피혐의자1.이름}}/{{피혐의자1.연락처}}/{{피혐의자1.주민번호}}/{{피혐의자2.연락처}}/{{피혐의자1.주소}}/{{고소인1.이름}}/{{고소인1.연락처}}', c1);
+      const ck = tpl.importKeys.caseKeys, pk = tpl.importKeys.peopleKeys;
+      return { n: app.cases.length, c1fact: c1.crimeFact, ref: c1.reference, acc: acc.length, form, title: c1.title, charge: c1.charge,
+        etc: (ck.find(x => x.key === 'etcNoise') || {}).target, addr: (pk.find(x => x.key === 'addr') || {}).field,
+        roles: tpl.customRoles.map(x => x.label).join(','), witness: c1.people.filter(x => x.role === 'witness').length,
+        roleFields: role ? tpl.personRoleFields[role.id].map(f => f.name).join(',') : '',
+        c0fact: c0.crimeFact, c0acc: role ? c0.people.filter(x => x.role === role.id).map(x => val(x, '이름')).join(',') : '',
+        msg: document.getElementById('eiImportMsg').textContent };
     });
     ok(r.title === '[진정] 사기 - 불상 / 홍길동' && r.charge === '사기', 'E 제목 조합·죄명: ' + r.title);
-    ok(r.saveMap && r.saveMap.etcNoise === 'remarks' && Object.keys(r.saveMap).length === 1, 'E 바꾼 매핑만 템플릿에 기억');
-    ok(r.n === 2 && r.c1fact === '범죄사실1' && r.ref === '사건개요\n\n메모' && r.acc === 2, 'E 새 사건(사건번호 변환) + 펼친 경로 값 + 관계인 ' + r.msg);
-    ok(r.form === '불상/010-1234-1234/010-2/홍길동', 'E 서식 변수로 관계인 값 사용: ' + r.form);
+    ok(r.etc === 'remarks' && r.addr === '주소', 'E 창에서 바꾼 매핑이 키 설정에 반영');
+    ok(r.n === 2 && r.c1fact === '범죄사실1' && r.ref === '사건개요\n\n메모' && r.acc === 2 && r.witness === 0, 'E 새 사건(사건번호 변환) + 펼친 경로 값 + 관계인(참고인으로 안 들어감) ' + r.msg);
+    ok(r.roles === '피혐의자' && r.roleFields === '이름,연락처,주민번호,주소' && /새 분류 1개\(피혐의자\)/.test(r.msg), 'E 새 분류 생성 + 기본 필드 = 매핑한 필드: ' + r.roleFields);
+    ok(r.form === '불상/010-1234-1234/8201012222222/010-2/서울 어딘가/홍길동/010-3', 'E 각 필드가 제 위치에(서식 변수): ' + r.form);
     ok(r.c0fact === '직접 쓴 범죄사실' && r.c0acc === '김철수', 'E 기존 사건: 작성된 칸 유지, 관계인 추가');
-    ok(r.saved === 'accused', 'E 구분값 대응표 템플릿에 저장');
+    // 화면: 템플릿 설정(새 분류 탭·키 설정 표)·사건관계인 창이 새 분류로 그려짐
+    const ui = await p.evaluate(() => {
+      app.openTemplateModal();
+      const role = app.template.customRoles[0];
+      app.selectRoleFieldsTab(role.id);
+      const tabs = document.getElementById('tplRoleFieldsTabBar').textContent, manage = document.getElementById('tplRoleManage').innerHTML;
+      const caseRows = document.querySelectorAll('#tplImportCaseKeys > div').length, peopleRows = document.querySelectorAll('#tplImportPeopleKeys > div').length;
+      app.deleteCustomRole(role.id);   // 관계인이 있어 삭제 불가
+      const still = app.template.customRoles.length;
+      app.addImportKey('people');
+      const idx = app.template.importKeys.peopleKeys.length - 1;
+      app.updateImportKey('people', idx, 'key', 'psnNoise'); app.updateImportKey('people', idx, 'field', '기타'); app.updateImportKey('people', idx, 'memo', '잡음');
+      const added = JSON.stringify(app.template.importKeys.peopleKeys[idx]);
+      app.closeTemplateModal();
+      const c1 = app.cases.find(c => c.caseNumber === '2026-11111');
+      app.openCaseDetail(c1.id); app.openPeopleModal();
+      const list = document.getElementById('peopleListContainer').textContent, summary = document.getElementById('peopleSummaryContainer').textContent;
+      app.closePeopleModal();
+      return { tabs, manage, caseRows, peopleRows, still, added, list, summary };
+    });
+    ok(ui.tabs.indexOf('피혐의자') !== -1 && ui.manage.indexOf('이 분류 삭제') !== -1 && ui.still === 1, 'E 템플릿 설정: 새 분류 탭·이름변경/삭제(관계인 있으면 삭제 불가)');
+    ok(ui.caseRows === 10 && ui.peopleRows === 5 && ui.added === JSON.stringify({ key: 'psnNoise', field: '기타', memo: '잡음' }), 'E 키 설정 표(사건 10·사람 5) + 키 추가·필드·메모: ' + [ui.caseRows, ui.peopleRows, ui.added]);
+    ok(ui.list.indexOf('피혐의자1') !== -1 && ui.summary.indexOf('피혐의자') !== -1, 'E 사건관계인 창·요약에 새 분류 표시');
     ok(p.errs.length === 0, 'E JS 오류 없음 ' + p.errs.join(' | '));
     await p.close();
   }
@@ -273,6 +301,8 @@ const LEGACY = {
     const r = await p.evaluate(() => {
       app.template.chargeFactExamples.push({ id: 'ex_keep', charge: '사기', title: '유지', content: '본문' });
       app.template.globalForms.push({ id: 'gf_keep', category: '', title: '유지', content: '본문', autoCharges: [] });
+      app.template.customRoles.push({ id: 'role_keep', label: '피의자', icon: '🏷️' }); app.template.personRoleFields.role_keep = [{ id: 'pf_k', name: '이름', defaultValue: '' }];
+      app.template.importKeys.peopleKeys.push({ key: 'addr', field: '주소', memo: '' });
       app.resetDefaultTemplate(); document.getElementById('confirmModalOkBtn').click();
       const t = app.template;
       // 보정 함수가 없어도 각 화면이 그려지는지
@@ -281,10 +311,12 @@ const LEGACY = {
       app.openGlobalFormsModal(); app.closeGlobalFormsModal();
       app.openCaseDetail(app.cases[0].id); app.openPeopleModal(); app.closePeopleModal();
       return { ex: t.chargeFactExamples.some(e => e.id === 'ex_keep'), gf: t.globalForms.some(g => g.id === 'gf_keep'),
+        keep: t.customRoles.some(x => x.id === 'role_keep') && t.personRoleFields.role_keep.length === 1 && t.importKeys.peopleKeys.some(x => x.key === 'addr'),
         st: t.statusOptions.every(o => o.id && typeof o.closedTab === 'boolean'), roles: Array.isArray(t.personRoleFields.witness),
         same: JSON.stringify(DBCore.normalizeTemplate(JSON.parse(JSON.stringify(t)))) === JSON.stringify(t) };
     });
     ok(r.ex && r.gf, 'R1 기본 템플릿 복원: 범죄사실 예문·공통 서식 유지');
+    ok(r.keep, 'R1 기본 템플릿 복원: 사용자 분류·외부 가져오기 키 설정 유지');
     ok(r.st && r.roles && r.same, 'R1 복원된 템플릿은 이미 정규화된 모양');
     ok(p.errs.length === 0, 'R1 보정 함수 없이 화면 열기 오류 없음 ' + p.errs.join(' | '));
     await p.close();
