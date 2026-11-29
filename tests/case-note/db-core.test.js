@@ -152,8 +152,8 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
 // ---- S7: 외부 목록 한 건 반영(applyExternalCase) — 새 사건 / 기존 사건 빈 칸만 / 분류 자동(ADR-0002) / 같은 사람 판정
 {
   const tpl = D.normalizeTemplate({});
-  ok(D.classifyPersonLabel(tpl, '고소인') === 'complainant' && D.classifyPersonLabel(tpl, '진정인') === 'complainant'
-     && D.classifyPersonLabel(tpl, '피진정인') === 'accused' && D.classifyPersonLabel(tpl, '참고인') === 'witness', 'S7 기존 분류 이름·하위 분류와 글자까지 같으면 그 분류');
+  ok(D.classifyPersonLabel(tpl, '고소인') === 'complainant' && D.classifyPersonLabel(tpl, '피고소인') === 'accused' && D.classifyPersonLabel(tpl, '참고인') === 'witness'
+     && D.classifyPersonLabel(tpl, '진정인') === null && D.classifyPersonLabel(tpl, '피진정인') === null, 'S7 기존 분류 이름과 글자까지 같을 때만 그 분류(하위 분류 합치기 없음)');
   ok(D.classifyPersonLabel(tpl, '피의자') === null && D.classifyPersonLabel(tpl, '피해자') === null && D.classifyPersonLabel(tpl, '사건공통') === null
      && D.classifyPersonLabel(tpl, '') === null, 'S7 낱말 추측 없음(피의자·피해자는 새 분류), 사건공통은 대상 아님');
   const tplBefore = JSON.stringify(tpl);
@@ -199,8 +199,8 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(!r2.isNew && c2.crimeFact === '손으로 쓴 범죄사실' && c2.charge === '사기' && c2.status === c.status, 'S7 기존 사건: 작성된 칸 유지, 빈 칸만 채움(상태 유지)');
   ok(nameOf(t2, s1, '이름') === '불상' && nameOf(t2, s1, '주소') === '서울', 'S7 주민번호 일치 → 같은 사람(이름 유지, 빈 칸만)');
   ok(sAll.length === 3 && sAll[2].slug === '피의자3' && nameOf(t2, sAll[2], '연락처') === '010-3333-3333', 'S7 연락처 일치 → 같은 사람, 다른 번호 → 새 사람(가린 주민번호는 비교 안 함)');
-  const comps = c2.people.filter(p => p.role === 'complainant');
-  ok(comps.length === 2 && comps[1].subLabel === '진정인' && c2.people.filter(p => p.role === 'witness').length === 1, 'S7 다른 분류의 같은 이름은 합치지 않음, 하위 분류 유지');
+  const comps = c2.people.filter(p => p.role === 'complainant'), jin = t2.customRoles.find(x => x.label === '진정인');
+  ok(comps.length === 1 && jin && c2.people.filter(p => p.role === jin.id).length === 1 && c2.people.filter(p => p.role === 'witness').length === 1, 'S7 다른 분류의 같은 이름은 합치지 않음, 진정인은 별도 분류');
   ok(r2.addedPeople === 3 && r2.filledPeople === 1 && r2.filledFields === 1, 'S7 건수 반환: ' + [r2.addedPeople, r2.filledPeople, r2.filledFields]);
   // isSamePerson 단독: 주민번호 다르면 연락처가 같아도 다른 사람
   const pp = c2.people.find(p => p.slug === '피의자1');
@@ -272,6 +272,24 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   const share = D.toShareJson(db, { exportedAt: NOW });
   const back = D.applyShareJson(D.normalizeDB({}, { now: NOW }), JSON.parse(JSON.stringify(share)), 'merge', { now: NOW }).db;
   ok(back.template.customRoles.some(r => r.id === 'role_a') && Array.isArray(back.template.personRoleFields.role_a) && back.cases[0].people.some(p => p.role === 'role_a'), 'S9 공유 JSON 병합에 사용자 분류 포함');
+}
+
+// ---- S10: 서식 변수 치환(resolveTemplateText) — 기존 변수·분류 전체·반복 블록·|기본값 (15절)
+{
+  const t = D.normalizeTemplate({ customRoles: [{ id: 'role_s', label: '피의자' }, { id: 'role_v', label: '피해자' }] });
+  t.personRoleFields.role_s = [{ id: 'f_n', name: '이름', defaultValue: '' }, { id: 'f_t', name: '연락처', defaultValue: '' }, { id: 'f_a', name: '주소', defaultValue: '' }];
+  const P = (role, slug, n, tel, addr) => ({ id: slug, role, slug, subLabel: '', label: '', fieldValues: { f_n: n, f_t: tel, f_a: addr || '' }, removedFieldIds: [], extraFields: [] });
+  const c = D.normalizeCase({ caseNumber: '2026-1', charge: '사기', people: [
+    { role: 'case', slug: '사건', fieldValues: { pf_case_datetime: '2026-10-01' } },
+    P('role_s', '피의자1', '홍길동', '010-1', '서울'), P('role_s', '피의자2', '김철수', '', '')] }, t, NOW);
+  const R = x => D.resolveTemplateText(x, c, t);
+  ok(R('{{사건번호}} {{죄명}} {{비고}}|') === '2026-1 사기 |' && R('{{비고|없음}}') === '없음', 'S10 사건 칸(빈 값은 빈칸, |기본값)');
+  ok(R('{{피의자1.이름}}/{{피의자2.연락처}}/{{피의자2.주소|불상}}/{{사건.일시}}') === '홍길동/OO/불상/2026-10-01', 'S10 식별자.필드(빈 값 OO, |기본값)');
+  ok(R('{{피의자9.이름}}|{{피의자1.없는필드}}|{{모름.이름}}') === '{{피의자9.이름}}|{{피의자1.없는필드}}|{{모름.이름}}', 'S10 없는 식별자·필드·분류는 그대로');
+  ok(R('{{피의자.이름}}/{{피의자.연락처}}/{{피의자.수}}/{{피해자.수}}/{{피해자.이름|없음}}') === '홍길동, 김철수/010-1/2/0/없음', 'S10 분류 전체: 이어붙임·수·빈 분류');
+  ok(R('{{#피의자}}\n{{순번}}. {{이름}} ({{연락처|연락처 불상}}) {{죄명}} {{없는필드}}\n{{/피의자}}') === '1. 홍길동 (010-1) 사기 OO\n2. 김철수 (연락처 불상) 사기 OO', 'S10 반복 블록: 사람마다, 순번, |기본값, 사건 칸');
+  ok(R('앞{{#피해자}}x{{/피해자}}뒤') === '앞뒤' && R('{{#모름}}x{{/모름}}') === '{{#모름}}x{{/모름}}', 'S10 사람 없는 블록은 비움, 없는 분류 블록은 그대로');
+  ok(R('') === '' && D.resolveTemplateText('{{사건번호}}', null, t) === '{{사건번호}}', 'S10 빈 입력·사건 없음');
 }
 
 finish();

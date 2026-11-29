@@ -2306,13 +2306,16 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap;">
                     <input type="text" id="activeFormTitle" style="max-width: 320px; font-weight: 800;" placeholder="서식 제목" oninput="app.updateActiveFormTitle(this.value)">
                     <div style="display: flex; gap: 0.35rem;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="app.toggleFormVarPicker()">🔖 변수 넣기</button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="app.resetActiveFormToDefault()">기본 양식 복원</button>
                         <button type="button" class="btn btn-danger btn-sm" onclick="app.deleteActiveFormTab()">서식 삭제</button>
                     </div>
                 </div>
                 <p style="font-size: 0.76rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
                     💡 본문 내 <code>{{사건번호}}</code>, <code>{{제목}}</code>, <code>{{사건개요}}</code>, <code>{{죄명}}</code>, <code>{{범죄사실}}</code>, <code>{{참고사항}}</code>, <code>{{비고}}</code>와, [👥 사건관계인]에서 등록한 <code>{{고소인1.이름}}</code>, <code>{{사건.일시}}</code> 같은 관계인별 항목도 복사 시 현재 사건 데이터로 자동 치환됩니다.
+                    분류 전체는 <code>{{피의자.이름}}</code>(쉼표로 이어붙임)·<code>{{피의자.수}}</code>, 사람마다 반복은 <code>{{#피의자}}…{{이름}}…{{/피의자}}</code>, 빈 값 대신 쓸 말은 <code>{{피의자1.주소|불상}}</code>. [🔖 변수 넣기]에서 이 사건에 있는 변수를 골라 넣을 수 있습니다.
                 </p>
+                <div id="formVarPicker" class="hidden" style="max-height: 230px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-subtle); padding: 0.5rem; margin-bottom: 0.5rem;"></div>
                 <textarea id="activeFormContent" rows="13" style="font-size: 0.86rem; line-height: 1.6;" placeholder="영장 신청 필수 기재사항, 범죄사실 초안, 이송 사유 등을 입력하세요." oninput="app.updateActiveFormContent(this.value)"></textarea>
             </div>
             <div class="modal-footer">
@@ -2970,15 +2973,12 @@
 
             /* ---------------- 외부 목록 가져오기 (docs/case-note.md 8절) ---------------- */
 
-            /** 관계인 구분값(예: '피의자') → 분류 id. 기존 분류 이름이나 하위 분류(진정인 등)와 **글자가 똑같을 때만** 그 분류,
-             *  아니면 null(= 새 분류를 만들어야 함). 낱말 추측은 하지 않음(2026-11-29 사용자 결정, ADR-0002). 사건공통은 대상 아님 */
+            /** 관계인 구분값(예: '피의자') → 분류 id. 기존 분류 **이름과 글자가 똑같을 때만** 그 분류, 아니면 null(= 새 분류).
+             *  낱말 추측·하위 분류(진정인→고소인) 합치기는 하지 않음 — trprSe 값 그대로 분류(2026-11-29 사용자 결정, ADR-0002). 사건공통은 대상 아님 */
             function classifyPersonLabel(template, word) {
                 const w = str(word).trim();
                 if (!w) return null;
-                const order = roleOrder(template).filter(r => r !== 'case');
-                const byLabel = order.find(r => roleInfo(template, r).label === w);
-                if (byLabel) return byLabel;
-                return order.find(r => roleInfo(template, r).subLabels.indexOf(w) !== -1) || null;
+                return roleOrder(template).filter(r => r !== 'case').find(r => roleInfo(template, r).label === w) || null;
             }
 
             /** 구분값으로 새 사용자 분류를 템플릿에 추가(이미 있으면 그 id). 기본 필드 = fieldNames. template 을 직접 바꿈(applyExternalCase 의 복사본에만 사용) */
@@ -3242,6 +3242,75 @@
                 return m[1] + '-' + num;
             }
 
+            /* ---------------- 서식 변수 치환 (순수 함수, docs/case-note.md 15절) ---------------- */
+            /** 관계인의 실제 필드 [{id,name,value,source}]: 분류 기본 필드(제외 안 된 것, 값 덮어쓰기) + 그 사람만의 추가 필드 */
+            function effectivePersonFields(person, template) {
+                if (!person) return [];
+                const removed = arr(person.removedFieldIds);
+                const values = isObj(person.fieldValues) ? person.fieldValues : {};
+                const fromRole = arr(template && template.personRoleFields && template.personRoleFields[person.role])
+                    .filter(f => removed.indexOf(f.id) === -1)
+                    .map(f => ({ id: f.id, name: f.name, value: str(values[f.id] !== undefined ? values[f.id] : (f.defaultValue || '')), source: 'role' }));
+                return fromRole.concat(arr(person.extraFields).map(f => ({ id: f.id, name: f.name, value: str(f.value), source: 'extra' })));
+            }
+
+            const CASE_VARS = { 사건번호: 'caseNumber', 제목: 'title', 사건개요: 'overview', 죄명: 'charge', 범죄사실: 'crimeFact', 참고사항: 'reference', 비고: 'remarks' };
+
+            /** 분류 이름(라벨) → 분류 id (사건공통 제외). 없으면 null */
+            function roleByLabel(template, label) {
+                const w = str(label).trim();
+                return roleOrder(template).filter(r => r !== 'case').find(r => roleInfo(template, r).label === w) || null;
+            }
+
+            /**
+             * 서식 본문의 변수를 사건 값으로 바꿈. 모든 변수에 '|기본값' 가능(빈 값일 때 대신 씀).
+             *  {{사건번호}} 등 사건 칸: 빈 값이면 '' (기존 동작)
+             *  {{식별자.필드}} (예: {{피의자1.이름}}, {{사건.일시}}): 빈 값이면 'OO'. 없는 식별자/필드는 그대로 둠
+             *  {{분류.필드}} (예: {{피의자.이름}}): 그 분류 모든 사람의 값을 ', ' 로 이어붙임. {{분류.수}} = 사람 수
+             *  {{#분류}}…{{/분류}}: 사람마다 반복(줄바꿈으로 구분). 안에서 {{필드}}, {{순번}}. 사람이 없으면 비움
+             */
+            function resolveTemplateText(rawText, caseObj, template) {
+                if (!rawText || !caseObj) return rawText || '';
+                const people = arr(caseObj.people).filter(isObj);
+                const fieldOf = (person, name) => effectivePersonFields(person, template).find(f => f.name === name);
+                const orDefault = (v, def, blank) => str(v).trim() ? str(v) : (def !== undefined ? def : blank);
+                let out = String(rawText);
+                // 1) 반복 블록
+                out = out.replace(/\{\{#([^{}]+?)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (whole, label, inner) => {
+                    const role = roleByLabel(template, label);
+                    if (!role) return whole;
+                    const body = inner.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+                    return people.filter(p => p.role === role).map((person, i) =>
+                        body.replace(/\{\{([^{}#\/.|]+?)(?:\|([^{}]*))?\}\}/g, (w, name, def) => {
+                            name = name.trim();
+                            if (name === '순번') return String(i + 1);
+                            const f = fieldOf(person, name);
+                            if (f) return orDefault(f.value, def, 'OO');
+                            if (CASE_VARS[name]) return w;           // 사건 칸은 아래에서
+                            return def !== undefined ? def : 'OO';     // 이 사람에게 없는 필드
+                        })).join('\n');
+                });
+                // 2) 사건 칸
+                out = out.replace(/\{\{\s*(사건번호|제목|사건개요|죄명|범죄사실|참고사항|비고)\s*(?:\|([^{}]*))?\}\}/g,
+                    (w, name, def) => orDefault(caseObj[CASE_VARS[name]], def, ''));
+                // 3) 식별자.필드 → 분류.필드
+                out = out.replace(/\{\{([^{}.|]+)\.([^{}|]+)(?:\|([^{}]*))?\}\}/g, (whole, left, name, def) => {
+                    left = left.trim(); name = name.trim();
+                    const person = people.find(p => p.slug === left);
+                    if (person) {
+                        const f = fieldOf(person, name);
+                        return f ? orDefault(f.value, def, 'OO') : whole;
+                    }
+                    const role = roleByLabel(template, left);
+                    if (!role) return whole;
+                    const group = people.filter(p => p.role === role);
+                    if (name === '수') return String(group.length);
+                    const vals = group.map(p => { const f = fieldOf(p, name); return f ? f.value.trim() : ''; }).filter(Boolean);
+                    return vals.length ? vals.join(', ') : (def !== undefined ? def : 'OO');
+                });
+                return out;
+            }
+
             /* ---------------- 공유 JSON (version 1) — docs/case-note.md 3절, 형식 변경 금지 ---------------- */
 
             /** 내보내기: scope 'template' = 템플릿만(cases:[]), 'all' = caseIds 로 고른 사건(없으면 전체) */
@@ -3330,7 +3399,7 @@
 
             return { normalizeDB, normalizeTemplate, normalizeCase, makeCase, formatExternalCaseNumber, classifyPersonLabel, applyExternalCase,
                 externalMappingFor, externalPeopleMappingFor, rememberExternalMapping, composeExternalTitle, buildExternalFields,
-                roleOrder, roleInfo, slugBase, isSamePerson, encodeVerified, formatNow, toShareJson, applyShareJson };
+                roleOrder, roleInfo, slugBase, isSamePerson, effectivePersonFields, resolveTemplateText, encodeVerified, formatNow, toShareJson, applyShareJson };
         })();
     </script>
 
@@ -3691,6 +3760,7 @@
                     'tplImportCaseKeys',
                     'tplImportPeopleKeys',
                     'eiRolePreview',
+                    'formVarPicker',
                     'peopleSummaryContainer',
                     'peopleListContainer',
                     'personEditorContainer',
@@ -5311,6 +5381,7 @@
 
             closeFormEditorModal() {
                 document.getElementById('formEditorModal').classList.remove('open');
+                document.getElementById('formVarPicker').classList.add('hidden');
                 this.renderDetailForms();
             },
 
@@ -5329,6 +5400,51 @@
                 current.updatedAt = this.getFormattedNow();
                 this.onStateChanged();
                 this.renderDetailForms();
+            },
+
+            /* ---------- 🔖 변수 넣기 (15절) ---------- */
+            toggleFormVarPicker() {
+                const box = document.getElementById('formVarPicker');
+                if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+                this.renderFormVarPicker();
+                box.classList.remove('hidden');
+            },
+
+            renderFormVarPicker() {
+                const box = document.getElementById('formVarPicker');
+                const current = this.getCurrentCase();
+                if (!box || !current) return;
+                const short = (v) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length > 24 ? t.slice(0, 24) + '…' : t; };
+                const chip = (code, value) => `<button type="button" class="custom-tab-chip" style="cursor:pointer; border:1px solid var(--border-light); font-size:0.74rem;" data-var="${this.escapeAttr(code)}" title="${this.escapeAttr(code)}" onclick="app.insertFormVariable(this.getAttribute('data-var'))"><code>${this.escapeHtml(code)}</code>${value !== undefined ? ` <span style="color:var(--text-muted);">= ${this.escapeHtml(short(value) || '(빈 값)')}</span>` : ''}</button>`;
+                const group = (title, chips) => chips.length ? `<div style="margin-bottom:0.45rem;"><div style="font-size:0.72rem; font-weight:800; color:var(--text-secondary); margin-bottom:0.2rem;">${this.escapeHtml(title)}</div><div style="display:flex; flex-wrap:wrap; gap:0.25rem;">${chips.join('')}</div></div>` : '';
+                const caseVars = [['사건번호', 'caseNumber'], ['제목', 'title'], ['죄명', 'charge'], ['범죄사실', 'crimeFact'], ['참고사항', 'reference']];
+                let html = group('사건', caseVars.map(([n, k]) => chip('{{' + n + '}}', current[k])));
+                this.visibleRolesOf(current).forEach((role) => {
+                    const info = DBCore.roleInfo(this.template, role);
+                    const people = current.people.filter((p) => p.role === role);
+                    const chips = [];
+                    if (role !== 'case') {
+                        const names = [];
+                        people.forEach((p) => this.getEffectivePersonFields(p).forEach((f) => { if (names.indexOf(f.name) === -1) names.push(f.name); }));
+                        chips.push(chip('{{' + info.label + '.수}}', String(people.length)));
+                        names.forEach((n) => chips.push(chip('{{' + info.label + '.' + n + '}}')));
+                        chips.push(chip('{{#' + info.label + '}}\n' + names.slice(0, 3).map((n) => n + ': {{' + n + '}}').join(' / ') + '\n{{/' + info.label + '}}'));
+                    }
+                    people.forEach((p) => this.getEffectivePersonFields(p).forEach((f) => chips.push(chip('{{' + p.slug + '.' + f.name + '}}', f.value))));
+                    html += group(info.icon + ' ' + info.label + (role === 'case' ? '' : ' (' + people.length + '명)'), chips);
+                });
+                html += `<div style="font-size:0.7rem; color:var(--text-muted);">누르면 커서 위치에 들어갑니다. 빈 값 대신 쓸 말은 <code>|</code> 뒤에 적습니다(예: <code>{{피의자1.주소|불상}}</code>).</div>`;
+                box.innerHTML = html;
+            },
+
+            insertFormVariable(code) {
+                const ta = document.getElementById('activeFormContent');
+                if (!ta) return;
+                const start = ta.selectionStart || 0, end = ta.selectionEnd || 0;
+                ta.value = ta.value.slice(0, start) + code + ta.value.slice(end);
+                ta.focus();
+                ta.selectionStart = ta.selectionEnd = start + code.length;
+                this.updateActiveFormContent(ta.value);
             },
 
             updateActiveFormContent(newContent) {
@@ -5387,26 +5503,9 @@
                 this.showToast('기본 양식으로 복원되었습니다.');
             },
 
+            /** 서식 변수 치환 — 규칙은 DBCore.resolveTemplateText (15절: 분류 전체·반복 블록·|기본값) */
             resolveVariables(rawText, caseObj) {
-                if (!rawText || !caseObj) return rawText || '';
-                let out = rawText
-                    .replace(/\{\{사건번호\}\}/g, caseObj.caseNumber || '')
-                    .replace(/\{\{제목\}\}/g, caseObj.title || '')
-                    .replace(/\{\{사건개요\}\}/g, caseObj.overview || '')
-                    .replace(/\{\{죄명\}\}/g, caseObj.charge || '')
-                    .replace(/\{\{범죄사실\}\}/g, caseObj.crimeFact || '')
-                    .replace(/\{\{참고사항\}\}/g, caseObj.reference || '')
-                    .replace(/\{\{비고\}\}/g, caseObj.remarks || '');
-
-                const people = Array.isArray(caseObj.people) ? caseObj.people : [];
-                out = out.replace(/\{\{([^{}.]+)\.([^{}]+)\}\}/g, (whole, slug, fieldName) => {
-                    const person = people.find(p => p.slug === slug.trim());
-                    if (!person) return whole; // 존재하지 않는 식별자는 그대로 둬서 눈에 띄게 함
-                    const field = this.getEffectivePersonFields(person).find(f => f.name === fieldName.trim());
-                    if (!field) return whole; // 그 관계인에게 없는 필드명도 그대로 둠
-                    return field.value || 'OO';
-                });
-                return out;
+                return DBCore.resolveTemplateText(rawText, caseObj, this.template);
             },
 
             /* ======================================================================
@@ -5423,15 +5522,12 @@
             },
 
             getEffectivePersonFields(person) {
-                if (!person) return [];
-                const roleFields = (this.template.personRoleFields && this.template.personRoleFields[person.role]) || [];
-                const removed = new Set(person.removedFieldIds || []);
-                const overrides = person.fieldValues || {};
-                const fromRole = roleFields.filter(f => !removed.has(f.id)).map(f => ({
-                    id: f.id, name: f.name, value: overrides[f.id] !== undefined ? overrides[f.id] : (f.defaultValue || ''), source: 'role'
-                }));
-                const extra = (person.extraFields || []).map(f => ({ id: f.id, name: f.name, value: f.value || '', source: 'extra' }));
-                return fromRole.concat(extra);
+                return DBCore.effectivePersonFields(person, this.template);
+            },
+
+            /** 이 사건에서 보여줄 분류: 사건공통 + 사람이 있는 분류만 (빈 분류는 숨김, 15절) */
+            visibleRolesOf(caseObj) {
+                return DBCore.roleOrder(this.template).filter(role => role === 'case' || caseObj.people.some(p => p.role === role));
             },
 
             /* ---------- 사건 상세화면 요약 카드 ---------- */
@@ -5440,7 +5536,7 @@
                 const box = document.getElementById('peopleSummaryContainer');
                 if (!current || !box) return;
 
-                box.innerHTML = DBCore.roleOrder(this.template).map(role => {
+                box.innerHTML = this.visibleRolesOf(current).map(role => {
                     const roleInfo = DBCore.roleInfo(this.template, role);
                     const people = current.people.filter(p => p.role === role);
                     const chips = people.map(p => {
@@ -5475,7 +5571,13 @@
                 const current = this.getCurrentCase();
                 if (!current) return;
                 const listBox = document.getElementById('peopleListContainer');
-                listBox.innerHTML = DBCore.roleOrder(this.template).map(role => {
+                const addOpts = DBCore.roleOrder(this.template).filter(r => r !== 'case')
+                    .map(r => `<option value="${this.escapeAttr(r)}">${this.escapeHtml(DBCore.roleInfo(this.template, r).label)}</option>`).join('');
+                listBox.innerHTML = `
+                    <div style="display:flex; gap:0.3rem; margin-bottom:0.7rem;">
+                        <select id="addPersonRoleSelect" style="flex:1; min-width:0;">${addOpts}</select>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="app.addPerson(document.getElementById('addPersonRoleSelect').value)">+ 관계인 추가</button>
+                    </div>` + this.visibleRolesOf(current).map(role => {
                     const roleInfo = DBCore.roleInfo(this.template, role);
                     const people = current.people.filter(p => p.role === role);
                     const rows = people.map(p => `
