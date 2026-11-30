@@ -3268,7 +3268,9 @@
              *  - 사건개요·참고사항·비고: 값만, 빈 줄로 구분해 이어붙임 (키 설정 순서 → 나머지 키 순서)
              *  - 'case:필드명' → fields.caseFields[필드명] (사건공통 관계인 필드, 빈 줄로 이어붙임)
              *  - 제목 조각(titleClue/Suspect/Victim)이 하나라도 매핑되면 제목은 composeExternalTitle(죄명 = charge 값)
+             *  - 접수단서(titleClue) 값은 사건공통 필드 '접수단서'에도(첫 값, 기존 사건은 빈 칸일 때만 — applyExternalCase)
              *  - 그 밖의 칸: 마지막 값 */
+            const CLUE_FIELD = '접수단서';
             function buildExternalFields(mapping, getValue, template) {
                 const order = Object.keys(mapping || {});
                 const setOrder = template ? importKeysOf(template).caseKeys.map(r => r.key) : EXTERNAL_DEFAULT_MAPPING.map(d => d[0]);
@@ -3285,6 +3287,11 @@
                     if (partName[target]) {
                         composeTitle = true;
                         if (val.trim()) titleParts[partName[target]] = val;
+                        // 접수단서는 사건공통 필드 '접수단서'에도 저장 → 워크플로 조건·{{사건.접수단서}} (docs/workflow.md 3절, 2026-12-01)
+                        if (target === 'titleClue' && val.trim()) {
+                            fields.caseFields = fields.caseFields || {};
+                            if (!fields.caseFields[CLUE_FIELD]) fields.caseFields[CLUE_FIELD] = val.trim();
+                        }
                         return;
                     }
                     if (!val.trim()) return;

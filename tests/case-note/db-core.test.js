@@ -303,9 +303,13 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
     'detail.data.caseInfoVo.caseRltnEncn': '범죄사실', 'detail.data.caseInfoVo.dclrEncn': '사건개요', 'detail.data.caseInfoVo.rcptCrmeName': '사기' };
   const f = D.buildExternalFields(init.mapping, k => row[k], tpl);
   ok(f.title === '[진정] 사기 - 불상 / 홍길동', 'S8 제목 조합, null 은 불상: ' + f.title);
+  ok(same(f.caseFields, { 접수단서: '진정' }), 'S8 접수단서는 사건공통 필드 접수단서에도 저장');
+  const ex = D.applyExternalCase(tpl, null, { fields: Object.assign({ caseNumber: '2026-055555' }, f), people: [] }, { now: NOW });
+  const cp = ex.case.people.find(p => p.role === 'case'), cf = ex.template.personRoleFields.case.find(x => x.name === '접수단서');
+  ok(cf && cp.fieldValues[cf.id] === '진정' && D.resolveTemplateText('{{사건.접수단서}}', ex.case, ex.template) === '진정', 'S8 접수단서 → {{사건.접수단서}}');
   ok(f.charge === '사기' && f.crimeFact === '범죄사실' && f.reference === '사건개요\n\n메모' && f.caseNumber === undefined, 'S8 죄명·범죄사실·참고사항(사건개요→빈 줄→메모, 키 이름 없음)');
   const f2 = D.buildExternalFields(init.mapping, k => (k === 'rno' ? '1' : undefined), tpl);
-  ok(f2.title === '[불상] 불상 - 불상 / 불상' && f2.charge === undefined && f2.reference === undefined, 'S8 값이 전부 없으면 제목만 불상, 다른 칸은 비움');
+  ok(f2.title === '[불상] 불상 - 불상 / 불상' && f2.charge === undefined && f2.reference === undefined && f2.caseFields === undefined, 'S8 값이 전부 없으면 제목만 불상, 다른 칸은 비움');
   ok(D.composeExternalTitle({ clue: ' ', charge: '절도' }) === '[불상] 절도 - 불상 / 불상', 'S8 빈 문자열도 불상');
   const f3 = D.buildExternalFields({ a: 'case:접수일시', b: 'case:접수일시' }, k => k.toUpperCase(), tpl);
   ok(same(f3.caseFields, { 접수일시: 'A\n\nB' }), 'S8 case:필드 → caseFields(빈 줄로 이어붙임)');
