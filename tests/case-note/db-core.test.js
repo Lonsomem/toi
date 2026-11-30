@@ -210,6 +210,30 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
      && D.isSamePerson(pp, t2, { 이름: '불상' }) && !D.isSamePerson(pp, t2, {}), 'S7 주민번호가 둘 다 있으면 주민번호로만 판정');
 }
 
+// ---- S7b: 분류가 달라도 기존 관계인과 주민번호·연락처가 같으면 그 사람으로(기존 분류·값 유지, 빈 칸만, 2026-11-30)
+{
+  const tpl = D.normalizeTemplate({});
+  // 손으로 입력한 고소인·피고소인 (기존 분류)
+  const base = D.applyExternalCase(tpl, null, { fields: { caseNumber: '2026-22222' }, people: [
+    { label: '고소인', values: { 이름: '홍길동', 연락처: '010-1234-5678' } },
+    { label: '피고소인', values: { 이름: '김철수', 주민번호: '800101-1000000' } }] }, { now: NOW }).case;
+  const comp = base.people.find(p => p.role === 'complainant'), acc = base.people.find(p => p.role === 'accused');
+  const inc = { fields: { caseNumber: '2026-22222' },
+    people: [{ label: '피해자', values: { 이름: '홍길동(외부)', 연락처: '01012345678', 주소: '부산' } },   // 연락처 같음 → 고소인에 합침
+             { label: '피의자', values: { 이름: '김철수', 주민번호: '8001011000000', 연락처: '010-9999-9999' } }, // 주민번호 같음 → 피고소인에 합침
+             { label: '피해자', values: { 이름: '김철수', 주민번호: '800101-1000000' } },                // 쌍방: 같은 사람 다시 → 또 합침
+             { label: '피해자', values: { 이름: '홍길동' } }] };                                        // 이름만 같음 → 합치지 않음
+  const r = D.applyExternalCase(tpl, base, inc, { now: NOW, fieldNames: ['이름'] });
+  const c = r.case, t = r.template;
+  const val = (p, n) => { const x = t.personRoleFields[p.role].find(y => y.name === n); return x ? p.fieldValues[x.id] : undefined; };
+  const comp2 = c.people.find(p => p.id === comp.id), acc2 = c.people.find(p => p.id === acc.id);
+  ok(val(comp2, '이름') === '홍길동' && val(comp2, '주소') === '부산' && comp2.role === 'complainant', 'S7b 연락처 일치 → 분류 달라도 기존 고소인에 합침(이름 유지, 빈 칸만)');
+  ok(val(acc2, '연락처') === '010-9999-9999' && acc2.role === 'accused', 'S7b 주민번호 일치 → 기존 피고소인에 합침');
+  ok(!t.customRoles.some(x => x.label === '피의자'), 'S7b 합쳐진 사람 때문에 새 분류를 만들지 않음');
+  const vic = t.customRoles.find(x => x.label === '피해자');
+  ok(vic && c.people.filter(p => p.role === vic.id).length === 1, 'S7b 쌍방(같은 사람 두 번)은 한 명에 합치고, 이름만 같은 사람은 따로');
+}
+
 // ---- S8: 외부 목록 키 설정(importKeys) — 처음 값·매핑·제목 조합('불상')·참고사항 이어붙이기·창에서 바꾼 매핑 반영 (8절 9)
 {
   const tpl = D.normalizeTemplate({});

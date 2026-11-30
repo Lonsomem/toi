@@ -3024,14 +3024,16 @@
             }
 
             /** 같은 분류 안에서 같은 사람인지 (2026-11-29 사용자 결정, 동명이인 대비):
-             *  ① 양쪽 주민번호가 모두 있으면 주민번호로만 → ② 아니면 연락처로만 → ③ 아니면 이름이 같은지. 비교할 값이 없으면 false */
-            function isSamePerson(person, template, values) {
+             *  ① 양쪽 주민번호가 모두 있으면 주민번호로만 → ② 아니면 연락처로만 → ③ 아니면 이름이 같은지. 비교할 값이 없으면 false
+             *  numbersOnly = ③ 이름 비교 생략(분류가 다른 관계인 판정용, 2026-11-30 사용자 결정) */
+            function isSamePerson(person, template, values, numbersOnly) {
                 const get = n => { const r = personFieldRef(person, template, n); return r ? r.get() : ''; };
                 const pairs = [['주민번호', comparableNumber], ['연락처', comparableNumber]];
                 for (let i = 0; i < pairs.length; i++) {
                     const a = pairs[i][1](get(pairs[i][0])), b = pairs[i][1](values[pairs[i][0]]);
                     if (a && b) return a === b;
                 }
+                if (numbersOnly) return false;
                 const an = get('이름').trim(), bn = str(values['이름']).trim();
                 return !!(an && bn && an === bn);
             }
@@ -3041,7 +3043,9 @@
              *               people: [{ label(원래 구분값), values: {이름, 연락처, ...} }] }
              *  opts.fieldNames = 가져오기에서 매핑한 사람 필드 이름들(새 분류의 기본 필드)
              *  관계인 분류: 구분값이 기존 분류와 글자까지 같으면 그 분류, 아니면 구분값 이름으로 새 분류(빈 구분값은 '미분류').
-             *  관계인 병합: 같은 분류 안에서 isSamePerson → 그 사람의 빈 칸만 / 없으면 같은 분류의 빈 관계인 / 그래도 없으면 새로 추가.
+             *  관계인 병합: 같은 분류 안에서 isSamePerson → 그 사람의 빈 칸만 / 없으면 **분류가 달라도 원래 있던 관계인 중 주민번호·연락처가 같은 사람**
+             *  (이름만 같은 건 제외, 기존 분류·값 유지·빈 칸만, 새 분류도 안 만듦, 같은 건 안에서 여러 번 합쳐질 수 있음 — 2026-11-30 사용자 결정)
+             *  / 없으면 같은 분류의 빈 관계인 / 그래도 없으면 새로 추가.
              *  분류에 없는 필드가 값과 함께 오면 **그 분류의 기본 필드로 추가**. 한 번 짝지어진 기존 관계인은 같은 건 안에서 다시 안 씀.
              *  template 은 바꾸지 않고, 바뀐 템플릿 복사본을 돌려줌(새 분류·필드가 생겼으면 templateChanged).
              *  반환 { case, template, templateChanged, isNew, filledFields, addedPeople, filledPeople } */
@@ -3091,14 +3095,27 @@
                 });
                 let addedPeople = 0, filledPeople = 0;
                 const used = [];
+                const original = c.people.filter(p => p.role !== 'case').map(p => p.id);   // 가져오기 전부터 있던 관계인
                 arr(incoming && incoming.people).filter(isObj).forEach(inp => {
                     const label = str(inp.label).trim();
+                    const values = isObj(inp.values) ? inp.values : {};
                     let role = classifyPersonLabel(t, label || '미분류');
+                    const free = p => used.indexOf(p.id) === -1 && p.role === role;
+                    let target = role ? c.people.find(p => free(p) && isSamePerson(p, t, values)) : null;
+                    // 분류가 달라도 기존 관계인과 주민번호·연락처가 같으면 그 사람(기존 분류·값 유지, 빈 칸만)
+                    const cross = target ? null : c.people.find(p => original.indexOf(p.id) !== -1 && p.role !== role && isSamePerson(p, t, values, true));
+                    if (cross) {
+                        let changed = false;
+                        Object.keys(values).forEach(fname => {
+                            const v = str(values[fname]);
+                            if (v.trim() && fillField(cross, fname, v)) changed = true;
+                        });
+                        used.push(cross.id);
+                        if (changed) filledPeople++;
+                        return;
+                    }
                     if (!role) { role = addCustomRole(t, label || '미분류', opts.fieldNames); templateChanged = true; }
                     const info = roleInfo(t, role);
-                    const values = isObj(inp.values) ? inp.values : {};
-                    const free = p => used.indexOf(p.id) === -1 && p.role === role;
-                    let target = c.people.find(p => free(p) && isSamePerson(p, t, values));
                     if (!target) target = c.people.find(p => free(p) && isBlankPerson(p, t));
                     let changed = false, added = false;
                     if (!target) {
