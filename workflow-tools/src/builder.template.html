@@ -6,18 +6,140 @@
 <title>사건 흐름(워크플로) 편집기</title>
 <!-- 빌드 산출물: 직접 수정 금지. 소스 workflow-tools/src/*, 빌드 python3 workflow-tools/build.py (docs/workflow.md) -->
 <style>
-    body { font-family: system-ui, -apple-system, 'Malgun Gothic', sans-serif; margin: 2rem; color: #1e293b; background: #f8fafc; }
-    .box { max-width: 720px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.2rem 1.4rem; }
-    code { background: #f1f5f9; padding: 0 0.3rem; border-radius: 4px; }
-    #selfCheck { margin-top: 0.8rem; font-size: 0.85rem; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body { font-family: system-ui, -apple-system, 'Malgun Gothic', '맑은 고딕', sans-serif; font-size: 13px; color: #1e293b; background: #f1f5f9; display: flex; flex-direction: column; }
+    header { background: #1e293b; color: #fff; padding: 0.5rem 0.9rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+    header h1 { font-size: 1rem; margin: 0 0.8rem 0 0; }
+    #dirtyMark { color: #fbbf24; font-weight: 700; margin-left: auto; }
+    .btn { font: inherit; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; border-radius: 6px; padding: 0.3rem 0.65rem; cursor: pointer; white-space: nowrap; }
+    .btn:hover { background: #f8fafc; }
+    header .btn { background: #334155; color: #fff; border-color: #475569; }
+    header .btn:hover { background: #475569; }
+    header .btn.primary { background: #2563eb; border-color: #2563eb; }
+    .btn.sm { padding: 0.12rem 0.45rem; font-size: 0.78rem; }
+    .btn.xs { padding: 0 0.3rem; font-size: 0.7rem; }
+    .btn.ghost { border-color: transparent; background: transparent; }
+    .btn.danger { color: #b91c1c; border-color: #fecaca; }
+    label.btn { display: inline-block; }
+    label.btn input { display: none; }
+    main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(420px, 1fr) minmax(420px, 1.15fr); gap: 0.6rem; padding: 0.6rem; }
+    .col { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; overflow-y: auto; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 9px; padding: 0.6rem 0.75rem; }
+    .card > h2 { font-size: 0.88rem; margin: 0 0 0.45rem; display: flex; align-items: center; gap: 0.4rem; }
+    h3 { font-size: 0.84rem; margin: 0.7rem 0 0.35rem; display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+    h4 { font-size: 0.8rem; margin: 0.6rem 0 0.3rem; display: flex; align-items: center; gap: 0.3rem; }
+    .muted { color: #64748b; font-size: 0.76rem; }
+    .row { display: flex; align-items: center; gap: 0.35rem; margin: 0.25rem 0; flex-wrap: wrap; }
+    .row.top { align-items: flex-start; }
+    .row > label { min-width: 4.6rem; color: #475569; font-weight: 600; }
+    .row > label.ml { min-width: 0; margin-left: 0.8rem; }
+    .grow { flex: 1; min-width: 0; }
+    input, select, textarea { font: inherit; border: 1px solid #cbd5e1; border-radius: 5px; padding: 0.18rem 0.35rem; background: #fff; }
+    textarea { resize: vertical; }
+    .w4 { width: 4rem; } .w5 { width: 5rem; } .w7 { width: 7rem; } .w12 { width: 12rem; }
+    .wf-item, .stage-item { display: block; width: 100%; text-align: left; font: inherit; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.3rem 0.5rem; margin: 0.15rem 0; cursor: pointer; }
+    .wf-item.active, .stage-item.active { background: #dbeafe; border-color: #60a5fa; font-weight: 700; }
+    .pill { background: #dcfce7; color: #166534; border-radius: 999px; padding: 0 0.45rem; font-size: 0.72rem; }
+    .chip { display: inline-flex; align-items: center; gap: 0.2rem; background: #ede9fe; border-radius: 999px; padding: 0.05rem 0.25rem 0.05rem 0.55rem; margin: 0.1rem 0.2rem 0.1rem 0; }
+    .chip.bad { background: #fee2e2; }
+    .chip a { color: #4c1d95; text-decoration: none; }
+    .chip .x { border: 0; background: transparent; cursor: pointer; color: #6b7280; }
+    .next { border: 1px dashed #cbd5e1; border-radius: 7px; padding: 0.25rem 0.45rem; margin: 0.3rem 0; }
+    .next.bad { border-color: #f87171; background: #fef2f2; }
+    .cond { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.3rem 0.4rem; }
+    .cond-row { display: flex; align-items: center; gap: 0.3rem; margin: 0.25rem 0; flex-wrap: wrap; }
+    .cond-row .neg { font-size: 0.74rem; color: #64748b; }
+    .cond-text { margin-top: 0.25rem; font-size: 0.74rem; color: #0f766e; }
+    .lib-group { font-weight: 700; color: #6d28d9; margin-top: 0.4rem; font-size: 0.78rem; }
+    .lib-item { padding: 0.1rem 0 0.1rem 0.6rem; }
+    .lib-item.active a { font-weight: 700; }
+    .lib-item a, .rec-row a { color: #1e3a8a; text-decoration: none; }
+    .prob { font-size: 0.78rem; margin: 0.1rem 0; }
+    .prob.error { color: #b91c1c; } .prob.warn { color: #92400e; }
+    #flow { overflow: auto; max-height: 52vh; background: #fcfcfd; border: 1px solid #eef2f7; border-radius: 7px; }
+    #flow svg { display: block; }
+    .edge { fill: none; stroke: #94a3b8; stroke-width: 1.6; }
+    .edge.cond { stroke-dasharray: 5 3; }
+    .edge.hot { stroke: #ea580c; stroke-width: 2.6; stroke-dasharray: none; }
+    .elabel { font-size: 10.5px; fill: #475569; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+    .elabel.hot { fill: #c2410c; font-weight: 700; }
+    .node { cursor: pointer; }
+    .node rect { fill: #fff; stroke: #94a3b8; stroke-width: 1.4; }
+    .node.start rect { stroke: #16a34a; }
+    .node.rec rect { fill: #fff7ed; stroke: #ea580c; stroke-width: 2.2; }
+    .node.sel rect { fill: #dbeafe; stroke: #2563eb; stroke-width: 2.4; }
+    .ntitle { font-size: 12.5px; font-weight: 700; text-anchor: middle; fill: #0f172a; }
+    .nsub { font-size: 10px; text-anchor: middle; fill: #64748b; }
+    .rec-row { margin: 0.15rem 0; }
+    .rec-row.active a { font-weight: 700; }
+    #preview pre, .diff-cols pre { white-space: pre-wrap; word-break: break-all; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.5rem; margin: 0.3rem 0 0; font: inherit; max-height: 34vh; overflow: auto; }
+    .prev-title { font-weight: 700; }
+    .modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.5); display: none; align-items: center; justify-content: center; z-index: 50; }
+    .modal.open { display: flex; }
+    .modal .dialog { background: #fff; border-radius: 10px; width: 820px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; }
+    .modal .dialog > div { padding: 0.7rem 0.9rem; }
+    .modal .body { overflow-y: auto; flex: 1; }
+    .modal .foot { display: flex; justify-content: flex-end; gap: 0.4rem; border-top: 1px solid #e2e8f0; }
+    .diff-row { display: block; border-bottom: 1px solid #f1f5f9; padding: 0.3rem 0; }
+    .diff-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+    .toast { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 0.5rem 0.9rem; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 60; }
+    .toast.show { opacity: 0.95; }
+    .toast.err { background: #b91c1c; }
 </style>
 </head>
 <body>
-<div class="box">
-    <h2>🧭 사건 흐름(워크플로) 편집기</h2>
-    <p>핵심 규칙(<code>wf-core</code>)만 들어 있는 단계입니다. 편집 화면은 다음 단계(설계서 <code>docs/workflow.md</code> 7절 3번)에서 추가됩니다.</p>
-    <div id="selfCheck"></div>
+<header>
+    <h1>🧭 사건 흐름(워크플로) 편집기</h1>
+    <button class="btn" onclick="UI.newBundle()" title="빈 묶음으로 새로 시작">🆕 새로</button>
+    <label class="btn" title="이 편집기에서 내보낸 워크플로 JSON 열기">📂 워크플로 열기<input type="file" accept=".json" onchange="UI.openBundle(this)"></label>
+    <label class="btn" title="사건 관리 노트의 [📚 공통 서식 보관함만 내보내기] 파일(전체 백업도 됨). 다시 불러오면 바뀐 서식을 골라 반영">📚 공통 서식 불러오기<input type="file" accept=".json" onchange="UI.importForms(this)"></label>
+    <button class="btn primary" onclick="UI.exportBundle()" title="워크플로 JSON 파일로 저장 → 사건 관리 노트에서 불러옴">💾 내보내기</button>
+    <span id="dirtyMark"></span>
+</header>
+<main>
+    <div class="col">
+        <div class="card">
+            <h2>워크플로 <button class="btn sm" onclick="UI.addWorkflow()">+ 워크플로</button></h2>
+            <div id="wfList"></div>
+            <div id="wfEditor"></div>
+        </div>
+        <div class="card" id="stageEditor"></div>
+        <div class="card">
+            <h2>서식 목록 <span class="muted">(<span id="formCount">0</span>건 — 공통 서식에서 가져온 복사본)</span></h2>
+            <div id="formLib"></div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card">
+            <h2>흐름도 <span class="muted">단계를 누르면 편집 · 점선 = 추천 조건 있는 화살표 · 주황 = 시험 사건 기준 추천</span></h2>
+            <div id="flow"></div>
+        </div>
+        <div class="card">
+            <h2>🧪 시험 실행 <label class="btn sm">시험 사건 불러오기<input type="file" accept=".json" onchange="UI.loadTest(this)"></label></h2>
+            <div id="testBody"></div>
+        </div>
+        <div class="card">
+            <h2>서식 미리보기</h2>
+            <div id="preview"></div>
+        </div>
+        <div class="card">
+            <h2>점검</h2>
+            <div id="problems"></div>
+        </div>
+    </div>
+</main>
+
+<div class="modal" id="diffModal">
+    <div class="dialog">
+        <div><b>📚 공통 서식 불러오기 — 바뀐 내용</b></div>
+        <div class="body" id="diffBody"></div>
+        <div class="foot"><button class="btn" onclick="UI.closeModal('diffModal')">취소</button><button class="btn primary" style="background:#2563eb;color:#fff" onclick="UI.applyDiff()">반영</button></div>
+    </div>
 </div>
+<div id="toast" class="toast"></div>
+<datalist id="dlClues"></datalist><datalist id="dlRoles"></datalist><datalist id="dlChecklist"></datalist><datalist id="dlStatus"></datalist>
+
 <!-- case-note.html 의 <script id="db-core"> 를 빌드가 그대로 복사 (서식 변수·사건 모양 규칙 공유) -->
 <script id="db-core">
 /*@@DBCORE@@*/
@@ -25,12 +147,9 @@
 <script id="wf-core">
 /*@@WFCORE@@*/
 </script>
-<script>
-    (function () {
-        var el = document.getElementById('selfCheck');
-        var ok = typeof DBCore !== 'undefined' && typeof WFCore !== 'undefined';
-        el.textContent = ok ? '✅ 핵심 규칙 불러옴 (DBCore + WFCore)' : '❌ 핵심 규칙을 불러오지 못했습니다';
-    })();
+<script id="builder-ui">
+/*@@UI@@*/
 </script>
+<script>UI.init();</script>
 </body>
 </html>

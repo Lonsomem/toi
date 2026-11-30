@@ -12,6 +12,7 @@ const finish = () => { console.log(fails ? `\n${fails}건 실패` : '\n전부 �
 const note = read('case-note.html');
 const dbcore = note.match(/<script id="db-core">\n?([\s\S]*?)<\/script>/)[1];
 const wfcore = read('workflow-tools/src/wf-core.js');
+const wfui = read('workflow-tools/src/builder-ui.js');
 const ctx = vm.createContext({ btoa, atob, console });
 vm.runInContext(dbcore, ctx);
 vm.runInContext(wfcore + '\nthis.WFCore = WFCore;', ctx);
@@ -22,8 +23,8 @@ const json = p => JSON.parse(read(p).replace(/^﻿/, ''));
 // ---- B0: 빌드 산출물이 최신인지 (case-note 의 db-core · wf-core 와 같은지)
 {
   const built = fs.existsSync(path.join(root, 'workflow-builder.html')) ? read('workflow-builder.html') : '';
-  ok(built.includes(dbcore) && built.includes(wfcore), 'B0 workflow-builder.html 에 현재 db-core·wf-core 가 들어 있음 (아니면 python3 workflow-tools/build.py)');
-  ok(!/\?\.|\?\?|catch \{/.test(wfcore), 'B0 wf-core 는 구형 브라우저 호환 문법만');
+  ok(built.includes(dbcore) && built.includes(wfcore) && built.includes(wfui), 'B0 workflow-builder.html 에 현재 db-core·wf-core·builder-ui 가 들어 있음 (아니면 python3 workflow-tools/build.py)');
+  ok(!/\?\.|\?\?|catch \{/.test(wfcore + wfui), 'B0 wf-core·builder-ui 는 구형 브라우저 호환 문법만');
   ok(!/<(script|link|img|iframe)[^>]+(src|href)=["']?(https?:)?\/\//i.test(built) && !/url\(\s*['"]?(https?:)?\/\//i.test(built) && !/@import/i.test(built), 'B0 외부 자원 참조 없음(내부망 전용)');
 }
 

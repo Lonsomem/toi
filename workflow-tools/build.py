@@ -18,7 +18,7 @@ assert m, 'case-note.html 에서 <script id="db-core"> 를 찾지 못함'
 dbcore = m.group(1)
 
 html = rd(base, 'src', 'builder.template.html')
-for k, v in {'DBCORE': dbcore, 'WFCORE': rd(base, 'src', 'wf-core.js')}.items():
+for k, v in {'DBCORE': dbcore, 'WFCORE': rd(base, 'src', 'wf-core.js'), 'UI': rd(base, 'src', 'builder-ui.js')}.items():
     tag = '/*@@%s@@*/' % k
     assert tag in html, tag
     html = html.replace(tag, safe(v))
