@@ -238,6 +238,25 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(vic && c.people.filter(p => p.role === vic.id).length === 1, 'S7b 쌍방(같은 사람 두 번)은 한 명에 합치고, 이름만 같은 사람은 따로');
 }
 
+// ---- S7c: 같은 뜻의 필드 이름 — 주민번호=주민등록번호, 연락처=휴대전화번호 (2026-11-30)
+{
+  const tpl = D.normalizeTemplate({});
+  tpl.personRoleFields.complainant = tpl.personRoleFields.complainant.filter(f => f.name !== '주민번호' && f.name !== '연락처')
+    .concat([{ id: 'pf_x_rrn', name: '주민등록번호', defaultValue: '' }, { id: 'pf_x_tel', name: '휴대전화번호', defaultValue: '' }]);
+  const t0 = D.normalizeTemplate(tpl);
+  const base = D.applyExternalCase(t0, null, { fields: { caseNumber: '2026-33333' }, people: [
+    { label: '고소인', values: { 이름: '홍길동', 주민등록번호: '800101-1000000' } },
+    { label: '고소인', values: { 이름: '이영희', 휴대전화번호: '010-5555-6666' } }] }, { now: NOW }).case;
+  const r = D.applyExternalCase(t0, base, { fields: { caseNumber: '2026-33333' }, people: [
+    { label: '피해자', values: { 이름: '홍길동', 주민번호: '8001011000000', 연락처: '010-1111-2222' } },   // 주민등록번호 칸과 비교 → 합침, 연락처 → 휴대전화번호 칸
+    { label: '고소인', values: { 이름: '이영희(외부)', 연락처: '01055556666', 주민번호: '900101-2000000' } }] }, { now: NOW, fieldNames: ['이름'] });
+  const c = r.case, t = r.template;
+  const comps = c.people.filter(p => p.role === 'complainant');
+  ok(comps.length === 2 && !t.customRoles.some(x => x.label === '피해자'), 'S7c 주민번호 = 주민등록번호 칸으로 같은 사람 판정(분류 달라도 합침)');
+  ok(comps[0].fieldValues.pf_x_tel === '010-1111-2222' && comps[1].fieldValues.pf_x_rrn === '900101-2000000', 'S7c 연락처 → 휴대전화번호 칸, 주민번호 → 주민등록번호 칸에 채움');
+  ok(!t.personRoleFields.complainant.some(f => f.name === '주민번호' || f.name === '연락처') && comps.every(p => !p.extraFields.length), 'S7c 같은 뜻의 칸이 있으면 새 칸을 만들지 않음');
+}
+
 // ---- S8: 외부 목록 키 설정(importKeys) — 처음 값·매핑·제목 조합('불상')·참고사항 이어붙이기·창에서 바꾼 매핑 반영 (8절 9)
 {
   const tpl = D.normalizeTemplate({});

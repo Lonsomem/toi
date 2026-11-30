@@ -3000,15 +3000,33 @@
                 return id;
             }
 
-            /** 관계인의 필드 값(이름으로 찾음): 역할 기본 필드(제외 안 된 것) → 그 사람만의 추가 필드 순 */
+            /** 같은 뜻의 필드 이름(가져오기·같은 사람 판정에서 같은 칸으로 봄, 2026-11-30 사용자 지정) */
+            const PERSON_FIELD_ALIASES = [['주민번호', '주민등록번호'], ['연락처', '휴대전화번호']];
+            function fieldAliases(name) {
+                const g = PERSON_FIELD_ALIASES.find(a => a.indexOf(name) !== -1);
+                return g ? [name].concat(g.filter(n => n !== name)) : [name];
+            }
+
+            /** 관계인의 필드 값(이름으로 찾음, 같은 뜻의 이름 포함): 이름마다 역할 기본 필드(제외 안 된 것) → 그 사람만의 추가 필드 순.
+             *  get = 값이 있는 첫 칸, set = 첫 칸(요청한 이름 우선). 없으면 null */
             function personFieldRef(person, template, name) {
                 const removed = person.removedFieldIds || [];
-                const rf = arr(template.personRoleFields[person.role]).find(f => f.name === name && removed.indexOf(f.id) === -1);
-                if (rf) return { get: () => str(person.fieldValues[rf.id] !== undefined ? person.fieldValues[rf.id] : rf.defaultValue),
-                                 set: v => { person.fieldValues[rf.id] = v; } };
-                const ef = person.extraFields.find(f => f.name === name);
-                if (ef) return { get: () => str(ef.value), set: v => { ef.value = v; } };
-                return null;
+                const refs = [];
+                fieldAliases(name).forEach(n => {
+                    const rf = arr(template.personRoleFields[person.role]).find(f => f.name === n && removed.indexOf(f.id) === -1);
+                    if (rf) refs.push({ get: () => str(person.fieldValues[rf.id] !== undefined ? person.fieldValues[rf.id] : rf.defaultValue),
+                                        set: v => { person.fieldValues[rf.id] = v; } });
+                    const ef = person.extraFields.find(f => f.name === n);
+                    if (ef) refs.push({ get: () => str(ef.value), set: v => { ef.value = v; } });
+                });
+                if (!refs.length) return null;
+                return { get: () => { const r = refs.find(x => x.get().trim()); return r ? r.get() : refs[0].get(); }, set: refs[0].set };
+            }
+
+            /** 가져온 값에서 필드 값(같은 뜻의 이름 포함, 값이 있는 첫 것) */
+            function incomingValue(values, name) {
+                const n = fieldAliases(name).find(x => str(values[x]).trim());
+                return n ? str(values[n]) : '';
             }
 
             function isBlankPerson(person, template) {
@@ -3032,11 +3050,11 @@
                 const get = n => { const r = personFieldRef(person, template, n); return r ? r.get() : ''; };
                 const pairs = [['주민번호', comparableNumber], ['연락처', comparableNumber]];
                 for (let i = 0; i < pairs.length; i++) {
-                    const a = pairs[i][1](get(pairs[i][0])), b = pairs[i][1](values[pairs[i][0]]);
+                    const a = pairs[i][1](get(pairs[i][0])), b = pairs[i][1](incomingValue(values, pairs[i][0]));
                     if (a && b) return a === b;
                 }
                 if (numbersOnly) return false;
-                const an = get('이름').trim(), bn = str(values['이름']).trim();
+                const an = get('이름').trim(), bn = incomingValue(values, '이름').trim();
                 return !!(an && bn && an === bn);
             }
 
