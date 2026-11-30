@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>사건 흐름(워크플로) 편집기</title>
+<!-- 빌드 산출물: 직접 수정 금지. 소스 workflow-tools/src/*, 빌드 python3 workflow-tools/build.py (docs/workflow.md) -->
+<style>
+    body { font-family: system-ui, -apple-system, 'Malgun Gothic', sans-serif; margin: 2rem; color: #1e293b; background: #f8fafc; }
+    .box { max-width: 720px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.2rem 1.4rem; }
+    code { background: #f1f5f9; padding: 0 0.3rem; border-radius: 4px; }
+    #selfCheck { margin-top: 0.8rem; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h2>🧭 사건 흐름(워크플로) 편집기</h2>
+    <p>핵심 규칙(<code>wf-core</code>)만 들어 있는 단계입니다. 편집 화면은 다음 단계(설계서 <code>docs/workflow.md</code> 7절 3번)에서 추가됩니다.</p>
+    <div id="selfCheck"></div>
+</div>
+<!-- case-note.html 의 <script id="db-core"> 를 빌드가 그대로 복사 (서식 변수·사건 모양 규칙 공유) -->
+<script id="db-core">
+/*@@DBCORE@@*/
+</script>
+<script id="wf-core">
+/*@@WFCORE@@*/
+</script>
+<script>
+    (function () {
+        var el = document.getElementById('selfCheck');
+        var ok = typeof DBCore !== 'undefined' && typeof WFCore !== 'undefined';
+        el.textContent = ok ? '✅ 핵심 규칙 불러옴 (DBCore + WFCore)' : '❌ 핵심 규칙을 불러오지 못했습니다';
+    })();
+</script>
+</body>
+</html>

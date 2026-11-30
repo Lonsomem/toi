@@ -1,6 +1,6 @@
 # 사건 흐름(워크플로) — 설계서
 
-- 상태: **설계 확정, 코드 없음** (2026-12-01 사용자와 합의)
+- 상태: 설계 확정(2026-12-01) · **핵심 규칙 `wf-core` 구현 완료, 편집 화면·case-note 연동은 아직** (7절)
 - 관련: ADR-0003, `docs/roadmap.md`, `docs/case-note.md` 16절(공통 서식만 백업)·15절(서식 변수)·8절(외부 목록)
 - 예시 데이터: `samples/case-note-sample.json`
 
@@ -82,9 +82,31 @@
 
 ## 7. 구현 순서 (제안)
 1. ✅ case-note: 접수단서를 사건공통 필드에 저장(3절) + 테스트(`db-core.test.js` S8).
-2. `workflow-tools/`: `wf-core` + Node 테스트(모양·조건·추천) → 빌드 스크립트(db-core 가져오기).
+2. ✅ (2026-12-01) `workflow-tools/`: `wf-core` + Node 테스트 + 빌드 스크립트 — 9절.
 3. 편집 화면(목록 편집 + 흐름도) → 시험 실행.
 4. case-note 2단계: 워크플로 불러오기 + 🧭 팝업.
 
 ## 8. 결정 기록 (2026-12-01, 사용자 "추천대로")
 Q1 새 파일+JSON, 연동은 2단계 / Q2 단계+분기 / Q3 단계 = 서식+체크리스트+기한 / Q4 서식 복사본+원본 id / Q5 사람이 고르고 프로그램은 추천 / Q6 조건 값 = 접수단서·죄명·관계인·체크리스트 / Q7 워크플로 여러 개+적용 조건 추천 / Q8 서식은 단계 도달 시(→ 이후 '[넣기] 할 때'로 정리) + 미리보기 / Q9 목록 편집+자동 흐름도 / Q10 처음엔 버전 스냅숏 → **재검토로 삭제**(id+위치만) / Q11 상태 변경은 제안만, 끌 수 있음 / Q12 접수단서 = 사건공통 필드 / Q13 파일 하나 = 서식 1+워크플로 여러 개 / Q14 빌드로 db-core 공유 / Q15 시험 실행 / Q16 🧭 팝업·항목별 넣기 / Q17 문서·ADR 기록 / Q18 현재 위치는 선택 표시 / Q19 편집 도구 분리, case-note 는 보기·넣기만 / Q20 목표는 `docs/roadmap.md`.
+
+## 9. 구현 현황 — 핵심 규칙 `wf-core` (2026-12-01)
+- **파일**: `workflow-tools/src/wf-core.js`(전역 `WFCore`), `workflow-tools/src/builder.template.html`, `workflow-tools/build.py` → **`workflow-builder.html`(빌드 산출물, 직접 수정 금지)**. 빌드가 `case-note.html` 의 `<script id="db-core">` 를 그대로 넣는다 → **db-core 를 바꾸면 `python3 workflow-tools/build.py` 재실행**(테스트 B0 가 어긋남을 잡음). 지금 화면은 "핵심 규칙 불러옴" 확인 문구뿐.
+- **구형 브라우저 호환 문법만**(QR 도구와 같은 규칙, 테스트 B0 가 검사). 외부 자원 0건.
+- **API** (`WFCore.*`, 모두 입력을 바꾸지 않고 새 값을 돌려줌):
+  | 함수 | 하는 일 |
+  |---|---|
+  | `normalizeBundle(raw)` / `emptyBundle()` | 묶음 정식 모양(멱등, 모르는 속성 보존, 중복 id 새로 부여, 없는 시작 단계 → 첫 단계, 기한 음수·빈 할 일·중복 서식 정리) |
+  | `validateBundle(b)` | 문제 목록 `[{level, workflowId, stageId, msg}]`: 없는 서식·없는 다음 단계 = **오류**, 시작 단계에서 닿지 않는 단계·빈 이름 = **경고**(아무 단계나 열 수 있으므로) |
+  | `normalizeCondition` / `evalCondition(cond, ctx)` / `describeCondition` | 조건(2절 형식). 빈·모르는 조건 = `null` = 항상 참. 문장 예: "접수단서가 고소 또는 아님(피의자 2명 이상)" |
+  | `caseContext(case, template)` | 사건 → 판단용 값(접수단서 = 사건공통 필드 `접수단서`, 죄명, 관계인 분류 **이름**·이름, 체크리스트). 관계인 필드는 `DBCore.effectivePersonFields`·`roleInfo` |
+  | `recommendWorkflows(b, case, t)` | 후보 순서: 조건 맞음(`matched`) → 조건 없음(`general`) → 나머지 |
+  | `nextOptions(workflow, stageId, case, t)` | 다음 화살표 + `recommended`. **조건 없는 화살표는 추천 표시 안 함**(사람이 고름) |
+  | `previewForm(form, case, t)` | `DBCore.resolveTemplateText` 그대로(case-note 와 같은 결과) |
+  | `formsFromCaseNote(parsed)` | 어댑터: 공통 서식만 백업·전체 백업·템플릿 파일·서식 배열 → `{sourceId, category, title, content}` |
+  | `diffForms(b, incoming)` / `applyFormDiff(b, diff, acceptIds)` | 다시 불러오기: 짝 = `sourceId` → 없으면 제목+내용. 새 서식은 추가, **바뀐 서식은 고른 것만** 교체(서식 id 유지 → 단계 참조 안 깨짐) |
+  | `prepareExport(b, previous, {exportedAt})` | 불러왔을 때와 내용이 달라진 워크플로만 `rev` +1 |
+- **조건의 분류는 id 가 아니라 이름**(사용자 분류 id 는 노트마다 다름). '피의자 특정 안 됨' = 지정 분류(기본 피의자·피고소인)의 이름이 모두 비었거나 `불상`/`성명불상`/`미상`.
+- **화살표 순환 허용**(보완수사 후 되돌아가기 등).
+- **예시**: `samples/workflow-sample.json` — `samples/case-note-sample.json` 의 공통 서식 9건으로 만든 워크플로 2개(고소·고발 사건 기본 8단계: 피의자 특정 여부로 분기 / 인지 사건 기본 4단계). 예시 노트의 사건 1(고소·특정)·2(고소·불상)·3(인지)로 추천이 각각 다르게 나옴.
+- **테스트**: `node tests/workflow/wf-core.test.js` (Node 만, B0 빌드 최신·문법·외부 자원, W1 조건, W2 정규화·검증, W3 추천, W4 미리보기, W5 서식 불러오기·비교, W6 rev).
+

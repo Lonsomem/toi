@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>사건 흐름(워크플로) 편집기</title>
+<!-- 빌드 산출물: 직접 수정 금지. 소스 workflow-tools/src/*, 빌드 python3 workflow-tools/build.py (docs/workflow.md) -->
+<style>
+    body { font-family: system-ui, -apple-system, 'Malgun Gothic', sans-serif; margin: 2rem; color: #1e293b; background: #f8fafc; }
+    .box { max-width: 720px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 1.2rem 1.4rem; }
+    code { background: #f1f5f9; padding: 0 0.3rem; border-radius: 4px; }
+    #selfCheck { margin-top: 0.8rem; font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h2>🧭 사건 흐름(워크플로) 편집기</h2>
+    <p>핵심 규칙(<code>wf-core</code>)만 들어 있는 단계입니다. 편집 화면은 다음 단계(설계서 <code>docs/workflow.md</code> 7절 3번)에서 추가됩니다.</p>
+    <div id="selfCheck"></div>
+</div>
+<!-- case-note.html 의 <script id="db-core"> 를 빌드가 그대로 복사 (서식 변수·사건 모양 규칙 공유) -->
+<script id="db-core">
+        function encodeDB(obj) {
+            return btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+        }
+
+        function decodeDB(b64) {
+            return JSON.parse(decodeURIComponent(escape(atob(b64.trim()))));
+        }
+
+        /* 사건관계인 역할 정의: case(사건공통, 1명 고정) / complainant(고소인·진정인·고발인) / accused(피고소인·피진정인) / witness(참고인) */
+        const PERSON_ROLES = {
+            case: { label: '사건공통', icon: '🏢', singleton: true, subLabels: ['사건'] },
+            complainant: { label: '고소인', icon: '🙋', singleton: false, subLabels: ['고소인', '진정인', '고발인'] },
+            accused: { label: '피고소인', icon: '🧍', singleton: false, subLabels: ['피고소인', '피진정인'] },
+            witness: { label: '참고인', icon: '👤', singleton: false, subLabels: ['참고인'] }
+        };
+        const PERSON_ROLE_ORDER = ['case', 'complainant', 'accused', 'witness'];
+
+        function createPersonRecord(role, subLabel, slug) {
+            return { id: 'person_' + Date.now() + '_' + Math.floor(Math.random() * 100000), role: role, subLabel: subLabel, slug: slug, label: '', fieldValues: {}, removedFieldIds: [], extraFields: [] };
+        }
+
+        function getDefaultStatusOptions() {
+            return [
+                { id: 'st_ing', value: '수사중', emoji: '🔵', badgeClass: 'status-ing', group: 'active', closedTab: false },
+                { id: 'st_warrant', value: '영장신청', emoji: '🟣', badgeClass: 'status-warrant', group: 'active', closedTab: false },
+                { id: 'st_reject', value: '불송치(불입건)결정', emoji: '🔴', badgeClass: 'status-reject', group: 'done', closedTab: false },
+                { id: 'st_done', value: '송치결정', emoji: '🟢', badgeClass: 'status-done', group: 'done', closedTab: false },
+                { id: 'st_transfer', value: '이송판단', emoji: '🩵', badgeClass: 'status-transfer', group: 'done', closedTab: false },
+                { id: 'st_susp', value: '수사중지(관리미제)', emoji: '⚪', badgeClass: 'status-susp', group: 'hold', closedTab: false },
+                { id: 'st_closed', value: '종결', emoji: '🟠', badgeClass: 'status-hold', group: 'done', closedTab: true }
+            ];
+        }
+
+        function getDefaultMasterTemplate() {
+            return {
+                statusOptions: getDefaultStatusOptions(),
+                checklist: [
+                    '사건 배당 확인 및 고소장·증거자료 초기 검토',
+                    '고소인(피해자) 출석 조율 및 진술조서 작성',
+                    '금융계좌 / 통신자료 압수수색영장 신청 및 집행',
+                    '영장 회신자료 분석 및 피의자 인적사항·주거지 특정',
+                    '피의자 출석요구 및 피의자신문조서 작성',
+                    '수사결과보고서 작성 및 사건 송치 / 타관이송 결정'
+                ],
+                forms: [],
+                personRoleFields: {
+                    case: [
+                        { id: 'pf_case_datetime', name: '일시', defaultValue: '' },
+                        { id: 'pf_case_damage_total', name: '피해금액합계', defaultValue: '' }
+                    ],
+                    complainant: [
+                        { id: 'pf_comp_name', name: '이름', defaultValue: '' },
+                        { id: 'pf_comp_ssn', name: '주민번호', defaultValue: '' },
+                        { id: 'pf_comp_phone', name: '연락처', defaultValue: '' },
+                        { id: 'pf_comp_address', name: '주소', defaultValue: '' },
+                        { id: 'pf_comp_damage', name: '피해금액', defaultValue: '' },
+                        { id: 'pf_comp_datetime', name: '피해일시', defaultValue: '' }
+                    ],
+                    accused: [
+                        { id: 'pf_acc_name', name: '이름', defaultValue: '' },
+                        { id: 'pf_acc_ssn', name: '주민번호', defaultValue: '' },
+                        { id: 'pf_acc_phone', name: '연락처', defaultValue: '' },
+                        { id: 'pf_acc_address', name: '주소', defaultValue: '' }
+                    ],
+                    witness: [
+                        { id: 'pf_wit_name', name: '이름', defaultValue: '' },
+                        { id: 'pf_wit_phone', name: '연락처', defaultValue: '' }
+                    ]
+                },
+                customFields: [
+                    {
+                        id: 'cf_suspect_info',
+                        label: '피의자 특정 내역',
+                        placeholder: '성명, 주민번호, 실거주지, 전화번호, 동종전과 및 수배 여부 등 기록'
+                    },
+                    {
+                        id: 'cf_warrant_log',
+                        label: '영장 집행·회신 로그',
+                        placeholder: '영장신청번호, 신청일, 대상 기관, 팩스 집행일, 회신 여부 및 분석 요약'
+                    }
+                ],
+                globalForms: [
+                    {
+                        id: 'gf_1',
+                        category: '영장신청',
+                        title: '금융계좌 압수수색영장 필요성 (표준 상용구)',
+                        content: `[압수·수색의 필요성]\n본건은 불특정 다수를 상대로 한 온라인 사기 사건으로, 피해자가 송금한 피해금원이 입금된 피의자 명의 금융계좌의 개설정보(인적사항, 연락처) 및 입출금 거래내역, 접속 IP 등을 확인하지 아니하고는 피의자를 특정하거나 범행의 전모를 규명하기 어렵습니다.\n\n따라서 사건번호 {{사건번호}} ({{제목}}) 피의사건의 실체적 진실 발견을 위해 본건 계좌에 대한 압수·수색영장의 발부를 신청합니다.`,
+                        autoCharges: ['사기']
+                    },
+                    {
+                        id: 'gf_2',
+                        category: '통신영장',
+                        title: '통신사실확인자료 제공요청 사유 (가입자/발신기지국)',
+                        content: `[통신사실확인자료 제공요청의 사유 및 필요성]\n1. 사건번호: {{사건번호}}\n2. 피의자가 범행 당시 사용한 휴대전화번호의 가입자 인적사항, 통화내역 및 발신기지국 위치를 확인하여 피의자의 실거주지 및 소재지를 특정하고자 함.\n3. 보충성 요건: 다른 방법으로는 피의자의 소재 확인이 불가능하므로 본건 통신사실확인자료 제공요청에 이르렀음.`
+                    },
+                    {
+                        id: 'gf_3',
+                        category: '수사보고',
+                        title: '피해자 진술청취 및 증거자료 첨부 수사보고',
+                        content: `[수 사 보 고]\n\n1. 보고 취지\n본건 ({{사건번호}} {{제목}}) 고소인(피해자) 상대 피해 경위 진술을 청취하고, 피해자가 제출한 계좌이체내역서 및 대화내역 캡처 자료를 수사기록에 편철하고자 함.\n\n2. 진술 요지 및 피해 현황\n{{사건개요}}\n\n3. 향후 수사 계획\n피해금 입금 계좌에 대한 압수수색영장을 신청하여 피의자 인적사항을 특정하고자 함.`
+                    },
+                    {
+                        id: 'gf_4',
+                        category: '관할이송',
+                        title: '타관 이송 결정서 / 이송 사유 표준 문구',
+                        content: `[사건 이송 사유]\n본건({{사건번호}}) 계좌 압수수색영장 회신 및 주민조회 결과 특정된 피의자 OOO의 주민등록상 주소지 및 실거주지가 'OO시 OO구 OO로 00'으로 확인되는바, 피의자 주거지 관할 및 동종사건 병합 수사의 효율성을 고려하여 형사소송법 및 범죄수사규칙에 의거 피의자 주소지 관할 경찰서인 OO경찰서로 본건을 이송하고자 합니다.`
+                    }
+                ],
+                chargeFactExamples: [
+                    {
+                        id: 'cf_ex_1',
+                        charge: '사기',
+                        title: '중고거래 물품 편취형',
+                        content: `피의자는 인터넷 중고거래 카페 등에 물품을 판매할 것처럼 허위 게시글을 올려 피해자들로부터 물품대금 명목의 돈을 송금받아 편취하기로 마음먹었다.\n\n피의자는 OOOO. OO. OO.경 위와 같은 방법으로 피해자 OOO에게 OO을 판매한다는 내용의 허위 게시글을 올려 이를 확인한 피해자로부터 물품대금 명목으로 OO원을 송금받은 것을 비롯하여, 그 무렵부터 OOOO. OO. OO.경까지 별지 범죄일람표 기재와 같이 총 OO회에 걸쳐 피해자들로부터 합계 OO원을 송금받아 이를 편취하였다.`
+                    }
+                ]
+            };
+        }
+
+        /* ==========================================================================
+           db-core: 데이터 모양(정규화) 전담 모듈 — docs/adr/0001-db-core-정규화-단일-모듈.md
+           규칙: DOM·app·네트워크 접근 금지(순수 코드). 입력 객체는 변경하지 않고 새 객체를 돌려준다.
+           빠진 것만 채우고, 모르는 속성은 보존한다. 같은 입력을 두 번 정규화해도 결과가 같다(멱등).
+           테스트: node tests/case-note/db-core.test.js (이 <script> 블록 텍스트를 Node 에서 그대로 실행)
+           ========================================================================== */
+        var DBCore = (function () {
+            const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+            const arr = x => Array.isArray(x) ? x : [];
+            const str = x => typeof x === 'string' ? x : (x === undefined || x === null ? '' : String(x));
+            const clone = x => JSON.parse(JSON.stringify(x));
+            let seq = 0;
+            const uid = prefix => prefix + '_' + Date.now() + '_' + (seq++) + '_' + Math.floor(Math.random() * 1000);
+
+            function formatNow(d) {
+                d = d || new Date();
+                const p = n => String(n).padStart(2, '0');
+                return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+            }
+
+            function withId(o, prefix) {
+                const x = Object.assign({}, o);
+                if (!x.id) x.id = uid(prefix);
+                return x;
+            }
+
+            function normalizeStatusOptions(list) {
+                const src = arr(list).filter(isObj);
+                if (!src.length) return getDefaultStatusOptions();
+                return src.map(o => {
+                    const x = withId(o, 'st_custom');
+                    if (!x.badgeClass) x.badgeClass = 'status-ing';
+                    if (!x.group) x.group = 'active';
+                    if (!x.emoji) x.emoji = '⚪';
+                    if (typeof x.closedTab !== 'boolean') x.closedTab = (x.value === '종결');
+                    return x;
+                });
+            }
+
+            /* ---------------- 관계인 분류: 기본 4종(PERSON_ROLES) + 템플릿의 사용자 분류(customRoles) ---------------- */
+            function roleOrder(t) {
+                return PERSON_ROLE_ORDER.concat(arr(t && t.customRoles).filter(isObj).map(r => r.id).filter(id => id && !PERSON_ROLES[id]));
+            }
+            /** 분류 정보 {label, icon, singleton, subLabels, custom}. 없는 분류면 null */
+            function roleInfo(t, role) {
+                if (PERSON_ROLES[role]) return PERSON_ROLES[role];
+                const r = arr(t && t.customRoles).find(x => isObj(x) && x.id === role);
+                return r ? { label: r.label, icon: r.icon || '🏷️', singleton: false, subLabels: [r.label], custom: true } : null;
+            }
+            /** 식별자(slug)용 이름: 한글·영문·숫자·밑줄만 */
+            function slugBase(label) {
+                return str(label).replace(/[^0-9A-Za-z가-힣_]/g, '') || '관계인';
+            }
+
+            /* ---------------- 외부 목록 키 설정 (template.importKeys, docs/case-note.md 8절 9) ---------------- */
+            /** 사건 키 대상: 고정 칸 + 'people'(사람 목록) + 'case:필드명'(사건공통 관계인 필드) */
+            function isCaseKeyTarget(x) {
+                return EXTERNAL_TARGETS.indexOf(x) !== -1 || (/^case:/.test(x) && x.length > 5);
+            }
+            function normalizeImportKeys(t) {
+                const src = isObj(t.importKeys) ? t.importKeys : null;
+                let caseKeys, peopleKeys;
+                if (src) {
+                    caseKeys = arr(src.caseKeys); peopleKeys = arr(src.peopleKeys);
+                } else {
+                    // 처음: 기본 매핑 + 예전에 기억한 사건 키 매핑(importMapping)
+                    caseKeys = EXTERNAL_DEFAULT_MAPPING.map(d => ({ key: d[0], target: d[1], memo: '' }));
+                    const old = isObj(t.importMapping) ? t.importMapping : {};
+                    Object.keys(old).forEach(k => {
+                        const row = caseKeys.find(r => r.key === k);
+                        if (old[k] === 'skip') { if (row) caseKeys.splice(caseKeys.indexOf(row), 1); return; }
+                        if (!isCaseKeyTarget(old[k])) return;
+                        if (row) row.target = old[k]; else caseKeys.push({ key: k, target: old[k], memo: '' });
+                    });
+                    peopleKeys = Object.keys(EXTERNAL_DEFAULT_PEOPLE_MAP).map(k => ({ key: k, field: EXTERNAL_DEFAULT_PEOPLE_MAP[k], memo: '' }));
+                }
+                // 주소 키(2026-11-30 추가): 설정마다 한 번만 넣음 — 이후 사용자가 지우면 다시 안 넣음(addressKeysAdded)
+                if (!(src && src.addressKeysAdded)) {
+                    EXTERNAL_ADDRESS_KEYS.forEach(k => {
+                        if (!peopleKeys.some(r => isObj(r) && str(r.key).trim() === k)) peopleKeys.push({ key: k, field: '주소', memo: '' });
+                    });
+                }
+                const seen = {};
+                const clean = (list, valName, ok) => list.filter(isObj).map(r => {
+                    const x = Object.assign({}, r);
+                    x.key = str(x.key).trim(); x[valName] = str(x[valName]).trim(); x.memo = str(x.memo);
+                    return x;
+                }).filter(r => r.key && ok(r[valName]) && !seen[valName + '|' + r.key] && (seen[valName + '|' + r.key] = true));
+                return Object.assign({}, src || {}, {
+                    addressKeysAdded: true,
+                    caseKeys: clean(caseKeys, 'target', v => isCaseKeyTarget(v) && v !== 'skip'),
+                    peopleKeys: clean(peopleKeys, 'field', v => !!v && v !== 'skip')
+                });
+            }
+
+            function normalizePersonRoleFields(t) {
+                const src = isObj(t.personRoleFields) ? t.personRoleFields : getDefaultMasterTemplate().personRoleFields;
+                const out = Object.assign({}, src);
+                roleOrder(t).forEach(role => {
+                    out[role] = arr(src[role]).filter(isObj).map(f => withId(f, 'pf_' + (PERSON_ROLES[role] ? role : 'custom')));
+                });
+                // 구버전(평면 변수 template.variables) → 사건공통 역할 필드로 흡수
+                arr(t.variables).filter(isObj).forEach(v => {
+                    if (!out.case.some(f => f.id === v.id || f.name === v.name)) out.case.push(withId(v, 'var'));
+                });
+                return out;
+            }
+
+            function normalizeTemplate(raw) {
+                const t = Object.assign({}, raw);
+                t.statusOptions = normalizeStatusOptions(t.statusOptions);
+                // 사용자 분류(외부 목록 구분값으로 생긴 '피의자'·'피해자' 등, docs/adr/0002). id 는 'role_…', 기본 4종 키와 겹치지 않음
+                const seenRole = {};
+                t.customRoles = arr(t.customRoles).filter(isObj).map(r => {
+                    const x = withId(r, 'role');
+                    x.label = str(x.label).trim();
+                    if (!x.icon) x.icon = '🏷️';
+                    return x;
+                }).filter(r => r.label && !PERSON_ROLES[r.id] && !seenRole[r.id] && (seenRole[r.id] = true));
+                t.personRoleFields = normalizePersonRoleFields(t);
+                delete t.variables;
+                t.checklist = arr(t.checklist).map(x => typeof x === 'string' ? x : (isObj(x) ? str(x.text) : '')).filter(Boolean);
+                t.forms = arr(t.forms).filter(isObj).map(f => withId(f, 'form'));
+                t.customFields = arr(t.customFields).filter(isObj).map(f => withId(f, 'cf'));
+                t.globalForms = (Array.isArray(t.globalForms) ? t.globalForms : getDefaultMasterTemplate().globalForms)
+                    .filter(isObj).map(f => {
+                        const x = withId(f, 'gf');
+                        if (!Array.isArray(x.autoCharges)) x.autoCharges = [];
+                        return x;
+                    });
+                t.chargeFactExamples = arr(t.chargeFactExamples).filter(isObj).map(f => withId(f, 'cfx'));
+                t.importKeys = normalizeImportKeys(t);
+                // 예전 외부 목록 설정(8절 6·7): 사건 키 매핑은 importKeys 로 흡수, 사람 키 매핑·구분값 대응표는 초기화(사용자 결정 2026-11-29)
+                delete t.importMapping; delete t.importPeopleMap; delete t.importRoleMap;
+                return t;
+            }
+
+            function normalizePerson(p, i, template) {
+                const x = withId(p, 'person');
+                const info = roleInfo(template, x.role);
+                if (info && !x.subLabel) x.subLabel = info.subLabels[0];
+                if (info && !x.slug) x.slug = slugBase(info.label) + (i + 1);
+                if (typeof x.label !== 'string') x.label = '';
+                if (!isObj(x.fieldValues)) x.fieldValues = {};
+                if (!Array.isArray(x.removedFieldIds)) x.removedFieldIds = [];
+                x.extraFields = arr(x.extraFields).filter(isObj).map(f => withId(f, 'pfx'));
+                return x;
+            }
+
+            function normalizeCase(raw, template, now) {
+                const c = withId(raw, 'case');
+                ['caseNumber', 'title', 'overview', 'charge', 'crimeFact', 'reference', 'remarks'].forEach(k => {
+                    if (typeof c[k] !== 'string') c[k] = str(c[k]);
+                });
+                c.caseNumber = formatCaseNumber(c.caseNumber);   // 2026-00001 → 2026-000001 (2026-11-30)
+                if (typeof c.status !== 'string') c.status = template.statusOptions[0].value;
+                if (typeof c.updatedAt !== 'string' || !c.updatedAt) c.updatedAt = now;
+                c.checklist = arr(c.checklist).filter(isObj).map(it => {
+                    const x = withId(it, 'chk');
+                    if (typeof x.text !== 'string') x.text = str(x.text);
+                    if (typeof x.done !== 'boolean') x.done = Boolean(x.done);
+                    return x;
+                });
+                c.forms = arr(c.forms).filter(isObj).map(f => withId(f, 'form'));
+                c.schedules = arr(c.schedules).filter(isObj).map(s => withId(s, 'sch'));
+                if (!isObj(c.customValues)) c.customValues = {};
+                if (!Array.isArray(c.autoLoadedFormIds)) c.autoLoadedFormIds = [];
+                c.people = arr(c.people).filter(isObj).map((p, i) => normalizePerson(p, i, template));
+                if (!c.people.some(p => p.role === 'case')) c.people.unshift(createPersonRecord('case', '사건', '사건'));
+                // 구버전(평면 변수) → 사건공통 관계인으로 흡수
+                const casePerson = c.people.find(p => p.role === 'case');
+                if (isObj(c.variableValues)) Object.keys(c.variableValues).forEach(k => {
+                    if (casePerson.fieldValues[k] === undefined) casePerson.fieldValues[k] = c.variableValues[k];
+                });
+                arr(c.removedVariableIds).forEach(id => { if (!casePerson.removedFieldIds.includes(id)) casePerson.removedFieldIds.push(id); });
+                arr(c.extraVariables).filter(isObj).forEach(v => {
+                    if (!casePerson.extraFields.some(f => f.id === v.id)) casePerson.extraFields.push(withId(v, 'pfx'));
+                });
+                delete c.variableValues; delete c.removedVariableIds; delete c.extraVariables;
+                return c;
+            }
+
+            /** 어떤 원본(내장 DB·임시 백업 등)이든 → 정식 DB {version:4, savedAt, template, cases, ddayTrackers, ...모르는 속성} */
+            function normalizeDB(raw, opts) {
+                if (!isObj(raw)) throw new Error('사건 관리 노트 데이터 형식이 아닙니다.');
+                const now = (opts && opts.now) || formatNow();
+                const db = Object.assign({}, clone(raw));
+                db.version = 4;
+                db.savedAt = str(db.savedAt);
+                db.template = normalizeTemplate(isObj(db.template) ? db.template : getDefaultMasterTemplate());
+                db.cases = arr(db.cases).filter(isObj).map(c => normalizeCase(c, db.template, now));
+                db.ddayTrackers = arr(db.ddayTrackers).filter(isObj).map(d => withId(d, 'dday'));
+                return db;
+            }
+
+            /** 저장 전 검증 인코딩: 인코딩 결과를 다시 풀어 원본과 다르면 예외(파일을 쓰지 말 것) */
+            function encodeVerified(db) {
+                const b64 = encodeDB(db);
+                if (JSON.stringify(decodeDB(b64)) !== JSON.stringify(db)) {
+                    throw new Error('저장 데이터 검증 실패: 인코딩 결과가 원본과 다릅니다.');
+                }
+                return b64;
+            }
+
+            /** 새 사건: 템플릿의 체크리스트·서식을 복제한 정식 사건. opts.fields 로 값 지정(외부 목록 가져오기 등) */
+            function makeCase(template, opts) {
+                opts = opts || {};
+                const now = opts.now || formatNow();
+                const base = {
+                    id: uid('case'),
+                    caseNumber: now.slice(0, 4) + '-' + String(Math.floor(100000 + Math.random() * 900000)),
+                    status: template.statusOptions[0].value,
+                    title: '신규 배당 사건 (사건개요 및 피해 현황 요약 입력)',
+                    overview: '', charge: '', crimeFact: '', reference: '', remarks: '',
+                    createdAt: now.split(' ')[0],
+                    updatedAt: now,
+                    checklist: template.checklist.map(text => ({ id: uid('chk'), text: text, done: false, date: '' })),
+                    forms: clone(template.forms),
+                    schedules: [],
+                    customValues: {},
+                    people: []
+                };
+                // 외부에서 온 값(fields.status)도 공유 JSON 과 같은 구버전 상태 별칭 규칙
+                return normalizeCase(aliasStatus(Object.assign(base, clone(opts.fields || {})), template), template, now);
+            }
+
+            /* ---------------- 외부 목록 가져오기 (docs/case-note.md 8절) ---------------- */
+
+            /** 관계인 구분값(예: '피의자') → 분류 id. 기존 분류 **이름과 글자가 똑같을 때만** 그 분류, 아니면 null(= 새 분류).
+             *  낱말 추측·하위 분류(진정인→고소인) 합치기는 하지 않음 — trprSe 값 그대로 분류(2026-11-29 사용자 결정, ADR-0002). 사건공통은 대상 아님 */
+            function classifyPersonLabel(template, word) {
+                const w = str(word).trim();
+                if (!w) return null;
+                return roleOrder(template).filter(r => r !== 'case').find(r => roleInfo(template, r).label === w) || null;
+            }
+
+            /** 구분값으로 새 사용자 분류를 템플릿에 추가(이미 있으면 그 id). 기본 필드 = fieldNames. template 을 직접 바꿈(applyExternalCase 의 복사본에만 사용) */
+            function addCustomRole(template, label, fieldNames) {
+                const hit = classifyPersonLabel(template, label);
+                if (hit) return hit;
+                const id = uid('role');
+                template.customRoles.push({ id: id, label: label, icon: '🏷️' });
+                template.personRoleFields[id] = arr(fieldNames).filter((n, i, a) => n && a.indexOf(n) === i)
+                    .map(n => ({ id: uid('pf_custom'), name: n, defaultValue: '' }));
+                return id;
+            }
+
+            /** 같은 뜻의 필드 이름(가져오기·같은 사람 판정에서 같은 칸으로 봄, 2026-11-30 사용자 지정) */
+            const PERSON_FIELD_ALIASES = [['주민번호', '주민등록번호'], ['연락처', '휴대전화번호']];
+            function fieldAliases(name) {
+                const g = PERSON_FIELD_ALIASES.find(a => a.indexOf(name) !== -1);
+                return g ? [name].concat(g.filter(n => n !== name)) : [name];
+            }
+
+            /** 관계인의 필드 값(이름으로 찾음, 같은 뜻의 이름 포함): 이름마다 역할 기본 필드(제외 안 된 것) → 그 사람만의 추가 필드 순.
+             *  get = 값이 있는 첫 칸, set = 첫 칸(요청한 이름 우선). 없으면 null */
+            function personFieldRef(person, template, name) {
+                const removed = person.removedFieldIds || [];
+                const refs = [];
+                fieldAliases(name).forEach(n => {
+                    const rf = arr(template.personRoleFields[person.role]).find(f => f.name === n && removed.indexOf(f.id) === -1);
+                    if (rf) refs.push({ get: () => str(person.fieldValues[rf.id] !== undefined ? person.fieldValues[rf.id] : rf.defaultValue),
+                                        set: v => { person.fieldValues[rf.id] = v; } });
+                    const ef = person.extraFields.find(f => f.name === n);
+                    if (ef) refs.push({ get: () => str(ef.value), set: v => { ef.value = v; } });
+                });
+                if (!refs.length) return null;
+                return { get: () => { const r = refs.find(x => x.get().trim()); return r ? r.get() : refs[0].get(); }, set: refs[0].set };
+            }
+
+            /** 가져온 값에서 필드 값(같은 뜻의 이름 포함, 값이 있는 첫 것) */
+            function incomingValue(values, name) {
+                const n = fieldAliases(name).find(x => str(values[x]).trim());
+                return n ? str(values[n]) : '';
+            }
+
+            function isBlankPerson(person, template) {
+                if (str(person.label).trim()) return false;
+                if (Object.keys(person.fieldValues).some(k => str(person.fieldValues[k]).trim())) return false;
+                return !person.extraFields.some(f => str(f.value).trim());
+            }
+
+            /** 번호 비교용: 숫자만 남김(하이픈·공백·점·괄호 등 제거, '+82 10-…' → '010…'). '*' 로 가려졌거나 숫자가 없으면 '' (= 비교에 안 씀) */
+            function comparableNumber(v) {
+                const raw = str(v).trim();
+                if (raw.indexOf('*') !== -1) return '';
+                const s = raw.replace(/\D/g, '');
+                return /^\+\s*82/.test(raw) ? '0' + s.slice(2).replace(/^0/, '') : s;
+            }
+
+            /** 같은 분류 안에서 같은 사람인지 (2026-11-29 사용자 결정, 동명이인 대비):
+             *  ① 양쪽 주민번호가 모두 있으면 주민번호로만 → ② 아니면 연락처로만 → ③ 아니면 이름이 같은지. 비교할 값이 없으면 false
+             *  numbersOnly = ③ 이름 비교 생략(분류가 다른 관계인 판정용, 2026-11-30 사용자 결정) */
+            function isSamePerson(person, template, values, numbersOnly) {
+                const get = n => { const r = personFieldRef(person, template, n); return r ? r.get() : ''; };
+                const pairs = [['주민번호', comparableNumber], ['연락처', comparableNumber]];
+                for (let i = 0; i < pairs.length; i++) {
+                    const a = pairs[i][1](get(pairs[i][0])), b = pairs[i][1](incomingValue(values, pairs[i][0]));
+                    if (a && b) return a === b;
+                }
+                if (numbersOnly) return false;
+                const an = get('이름').trim(), bn = incomingValue(values, '이름').trim();
+                return !!(an && bn && an === bn);
+            }
+
+            /** 외부 목록 한 건을 사건에 반영. existing 이 없으면 새 사건(makeCase), 있으면 **비어 있는 칸만** 채움(기존 값 유지).
+             *  단 **제목**은 불러온 값이 있으면 그 값으로 바꿈(2026-11-30 사용자 요청).
+             *  incoming = { fields: {caseNumber, title, charge, ..., caseFields: {필드명: 값}},
+             *               people: [{ label(원래 구분값), values: {이름, 연락처, ...} }] }
+             *  opts.fieldNames = 가져오기에서 매핑한 사람 필드 이름들(새 분류의 기본 필드)
+             *  관계인 분류: 구분값이 기존 분류와 글자까지 같으면 그 분류, 아니면 구분값 이름으로 새 분류(빈 구분값은 '미분류').
+             *  관계인 병합: 같은 분류 안에서 isSamePerson → 그 사람의 빈 칸만 / 없으면 **분류가 달라도 원래 있던 관계인 중 주민번호·연락처가 같은 사람**
+             *  (이름만 같은 건 제외, 기존 분류·값 유지·빈 칸만, 새 분류도 안 만듦, 같은 건 안에서 여러 번 합쳐질 수 있음 — 2026-11-30 사용자 결정)
+             *  / 없으면 같은 분류의 빈 관계인 / 그래도 없으면 새로 추가.
+             *  분류에 없는 필드가 값과 함께 오면 **그 분류의 기본 필드로 추가**. 한 번 짝지어진 기존 관계인은 같은 건 안에서 다시 안 씀.
+             *  template 은 바꾸지 않고, 바뀐 템플릿 복사본을 돌려줌(새 분류·필드가 생겼으면 templateChanged).
+             *  반환 { case, template, templateChanged, isNew, filledFields, addedPeople, filledPeople } */
+            function applyExternalCase(template, existing, incoming, opts) {
+                opts = opts || {};
+                const now = opts.now || formatNow();
+                const t = clone(template);
+                let templateChanged = false;
+                const fields = Object.assign({}, isObj(incoming && incoming.fields) ? incoming.fields : {});
+                const caseFields = isObj(fields.caseFields) ? fields.caseFields : {};
+                delete fields.caseFields;
+                const isNew = !existing;
+                let c, filledFields = 0;
+                if (isNew) {
+                    c = makeCase(t, { now: now, fields: Object.assign({ title: '', forms: [] }, fields) });
+                } else {
+                    c = normalizeCase(clone(existing), t, now);
+                    Object.keys(fields).forEach(k => {
+                        if (k === 'caseNumber') return;
+                        const v = str(fields[k]);
+                        if (!v.trim()) return;
+                        // 제목은 예외: 불러온 제목([고소] 죄명 - 피의자 / 피해자)으로 바꿈 (2026-11-30 사용자 요청)
+                        if (k === 'title') { if (c.title !== v) { c.title = v; filledFields++; } return; }
+                        if (typeof c[k] === 'string' && c[k].trim()) return;   // 이미 작성된 칸은 건너뜀
+                        if (c[k] !== undefined && typeof c[k] !== 'string') return;
+                        c[k] = v; filledFields++;
+                    });
+                }
+                // 분류에 없는 필드는 그 분류의 기본 필드로 추가 → 값 반영 (빈 칸만)
+                const fillField = (person, fname, v) => {
+                    let ref = personFieldRef(person, t, fname);
+                    if (!ref && t.personRoleFields[person.role].some(f => f.name === fname)) {
+                        // 그 사람에게서만 제외된 기본 필드 → 이 사람의 추가 필드로
+                        person.extraFields.push({ id: uid('pfx'), name: fname, value: '' });
+                        ref = personFieldRef(person, t, fname);
+                    } else if (!ref) {
+                        t.personRoleFields[person.role].push({ id: uid('pf_' + (PERSON_ROLES[person.role] ? person.role : 'custom')), name: fname, defaultValue: '' });
+                        templateChanged = true;
+                        ref = personFieldRef(person, t, fname);
+                    }
+                    if (ref.get().trim()) return false;
+                    ref.set(v); return true;
+                };
+                // 사건공통 필드(사건 키 'case:필드명')
+                const casePerson = c.people.find(p => p.role === 'case');
+                Object.keys(caseFields).forEach(fname => {
+                    const v = str(caseFields[fname]);
+                    if (v.trim() && fillField(casePerson, fname, v)) filledFields++;
+                });
+                let addedPeople = 0, filledPeople = 0;
+                const used = [];
+                const original = c.people.filter(p => p.role !== 'case').map(p => p.id);   // 가져오기 전부터 있던 관계인
+                arr(incoming && incoming.people).filter(isObj).forEach(inp => {
+                    const label = str(inp.label).trim();
+                    const values = isObj(inp.values) ? inp.values : {};
+                    let role = classifyPersonLabel(t, label || '미분류');
+                    const free = p => used.indexOf(p.id) === -1 && p.role === role;
+                    let target = role ? c.people.find(p => free(p) && isSamePerson(p, t, values)) : null;
+                    // 분류가 달라도 기존 관계인과 주민번호·연락처가 같으면 그 사람(기존 분류·값 유지, 빈 칸만)
+                    const cross = target ? null : c.people.find(p => original.indexOf(p.id) !== -1 && p.role !== role && isSamePerson(p, t, values, true));
+                    if (cross) {
+                        let changed = false;
+                        Object.keys(values).forEach(fname => {
+                            const v = str(values[fname]);
+                            if (v.trim() && fillField(cross, fname, v)) changed = true;
+                        });
+                        used.push(cross.id);
+                        if (changed) filledPeople++;
+                        return;
+                    }
+                    if (!role) { role = addCustomRole(t, label || '미분류', opts.fieldNames); templateChanged = true; }
+                    const info = roleInfo(t, role);
+                    if (!target) target = c.people.find(p => free(p) && isBlankPerson(p, t));
+                    let changed = false, added = false;
+                    if (!target) {
+                        const taken = c.people.map(p => p.slug), base = slugBase(info.label);
+                        let n = 1;
+                        while (taken.indexOf(base + n) !== -1) n++;
+                        target = normalizePerson(createPersonRecord(role, info.subLabels[0], base + n), 0, t);
+                        target.id = uid('person');
+                        c.people.push(target);
+                        addedPeople++; added = true;
+                    }
+                    used.push(target.id);
+                    if (label && info.subLabels.indexOf(label) !== -1 && isBlankPerson(target, t)) target.subLabel = label;
+                    if (label && !str(target.label).trim()) { target.label = label; changed = true; }
+                    Object.keys(values).forEach(fname => {
+                        const v = str(values[fname]);
+                        if (v.trim() && fillField(target, fname, v)) changed = true;
+                    });
+                    if (changed && !added) filledPeople++;
+                });
+                if (!isNew && (filledFields || addedPeople || filledPeople)) c.updatedAt = now;
+                return { case: c, template: t, templateChanged: templateChanged, isNew: isNew, filledFields: filledFields, addedPeople: addedPeople, filledPeople: filledPeople };
+            }
+
+            /** 외부 목록 기본 매핑 (사용자 내부 시스템 키, 2026-11-27 사용자 지정, 8절 7).
+             *  순서 = 같은 칸(참고사항 등)에 여러 키를 넣을 때 이어붙이는 순서. */
+            const EXTERNAL_DEFAULT_MAPPING = [
+                ['rno', 'caseNumber'],
+                ['rcptCivPvsCd', 'titleClue'],
+                ['detail.data.caseInfoVo.rcptCrmeName', 'charge'],
+                ['susInfo', 'titleSuspect'],
+                ['victInfo', 'titleVictim'],
+                ['detail.data.caseInfoVo.caseRltnEncn', 'crimeFact'],
+                ['detail.data.caseInfoVo.dclrEncn', 'reference'],
+                ['caseMemoCn', 'reference'],
+                ['detail.data.objpnInfoVo', 'people']
+            ];
+            /** 사람 목록(objpnInfoVo) 안의 키 기본 매핑 (2026-11-27 사용자 지정). importKeys.peopleKeys 의 처음 값 */
+            const EXTERNAL_DEFAULT_PEOPLE_MAP = { trprSe: '구분', kornNm: '이름', mtelno: '연락처', enrrn: '주민번호' };
+            /** 주소 키 (2026-11-30 사용자 지정): 도로명주소·번지·호수·상세주소 → 모두 '주소' 필드, 이 순서로 한 줄로 합침(빈칸 구분, null 제외) */
+            const EXTERNAL_ADDRESS_KEYS = ['dwlRoadAddr', 'dwlRoadBun', 'dwlRoadHo', 'vtmDaddr'];
+            const EXTERNAL_TARGETS = ['skip', 'caseNumber', 'createdAt', 'title', 'titleClue', 'titleSuspect', 'titleVictim',
+                'charge', 'crimeFact', 'status', 'overview', 'reference', 'remarks', 'people'];
+            const EXTERNAL_FREE_TEXT = { overview: true, reference: true, remarks: true };
+
+            function importKeysOf(template) {
+                const k = isObj(template && template.importKeys) ? template.importKeys : {};
+                const has = r => isObj(r) && str(r.key).trim();
+                return { caseKeys: arr(k.caseKeys).filter(has), peopleKeys: arr(k.peopleKeys).filter(has) };
+            }
+
+            /** 파일에서 나온 키들의 처음 매핑 = 키 설정(template.importKeys.caseKeys)에 있으면 그 대상, 없으면 'skip'.
+             *  kinds[key] === 'list' 인 키는 'people'/'skip' 만, 값 키는 'people' 불가.
+             *  반환 { mapping, missing: 설정에 있는데 파일에 없는 키 } */
+            function externalMappingFor(keys, kinds, template) {
+                const rows = importKeysOf(template).caseKeys, mapping = {};
+                arr(keys).forEach(k => {
+                    const row = rows.find(r => r.key === k);
+                    let t = row ? row.target : 'skip';
+                    const isList = kinds && kinds[k] === 'list';
+                    if (isList ? (t !== 'people') : (t === 'people')) t = 'skip';
+                    mapping[k] = t;
+                });
+                const missing = rows.map(r => r.key).filter((k, i, a) => a.indexOf(k) === i && !mapping.hasOwnProperty(k));
+                return { mapping: mapping, missing: missing };
+            }
+
+            /** 사람 목록 안의 키 → 관계인 필드 이름('구분' = 분류 판단용). 키 설정(peopleKeys)에 없으면 'skip' */
+            function externalPeopleMappingFor(subKeys, template) {
+                const rows = importKeysOf(template).peopleKeys, out = {};
+                arr(subKeys).forEach(k => { const row = rows.find(r => r.key === k); out[k] = (row && row.field) ? row.field : 'skip'; });
+                return out;
+            }
+
+            /** 가져오기 창에서 고른 매핑을 키 설정에 반영한 **새 템플릿**을 돌려줌. 파일에 있던 키만 건드림:
+             *  '사용 안 함' → 설정에서 그 키 줄 삭제 / 이미 있는 키 → 대상만 바꿈(메모 유지) / 없던 키 → 줄 추가 */
+            function rememberExternalMapping(template, mapping, peopleSubMap) {
+                const t = clone(template);
+                const ik = importKeysOf(t);
+                const apply = (rows, map, valName) => {
+                    Object.keys(map || {}).forEach(k => {
+                        const v = str(map[k]);
+                        const i = rows.findIndex(r => r.key === k);
+                        if (!v || v === 'skip') { if (i !== -1) rows.splice(i, 1); return; }
+                        if (valName === 'target' && !isCaseKeyTarget(v)) return;
+                        if (i !== -1) rows[i][valName] = v;
+                        else { const row = { key: k, memo: '' }; row[valName] = v; rows.push(row); }
+                    });
+                };
+                apply(ik.caseKeys, mapping, 'target');
+                apply(ik.peopleKeys, peopleSubMap, 'field');
+                t.importKeys = Object.assign({}, t.importKeys, ik);
+                return normalizeTemplate(t);
+            }
+
+            /** 제목 = "[접수단서] 죄명 - 피의자 / 피해자". 빈 값(null·없음·빈 문자열)은 '불상' (사용자 결정, 제목 안에서만) */
+            function composeExternalTitle(parts) {
+                const v = x => { const s = (x === undefined || x === null) ? '' : String(x).trim(); return s || '불상'; };
+                parts = parts || {};
+                return '[' + v(parts.clue) + '] ' + v(parts.charge) + ' - ' + v(parts.suspect) + ' / ' + v(parts.victim);
+            }
+
+            /** 한 건의 매핑된 값 → 사건 칸(fields, 사건번호 제외). getValue(key) 는 그 건의 값.
+             *  - 사건개요·참고사항·비고: 값만, 빈 줄로 구분해 이어붙임 (키 설정 순서 → 나머지 키 순서)
+             *  - 'case:필드명' → fields.caseFields[필드명] (사건공통 관계인 필드, 빈 줄로 이어붙임)
+             *  - 제목 조각(titleClue/Suspect/Victim)이 하나라도 매핑되면 제목은 composeExternalTitle(죄명 = charge 값)
+             *  - 접수단서(titleClue) 값은 사건공통 필드 '접수단서'에도(첫 값, 기존 사건은 빈 칸일 때만 — applyExternalCase)
+             *  - 그 밖의 칸: 마지막 값 */
+            const CLUE_FIELD = '접수단서';
+            function buildExternalFields(mapping, getValue, template) {
+                const order = Object.keys(mapping || {});
+                const setOrder = template ? importKeysOf(template).caseKeys.map(r => r.key) : EXTERNAL_DEFAULT_MAPPING.map(d => d[0]);
+                const rank = k => { const i = setOrder.indexOf(k); return i === -1 ? setOrder.length + order.indexOf(k) : i; };
+                order.sort((a, b) => rank(a) - rank(b));
+                const fields = {}, titleParts = {};
+                let composeTitle = false;
+                const partName = { titleClue: 'clue', titleSuspect: 'suspect', titleVictim: 'victim' };
+                order.forEach(k => {
+                    const target = mapping[k];
+                    if (!target || target === 'skip' || target === 'caseNumber' || target === 'people') return;
+                    const raw = getValue(k);
+                    const val = (raw === undefined || raw === null) ? '' : String(raw);
+                    if (partName[target]) {
+                        composeTitle = true;
+                        if (val.trim()) titleParts[partName[target]] = val;
+                        // 접수단서는 사건공통 필드 '접수단서'에도 저장 → 워크플로 조건·{{사건.접수단서}} (docs/workflow.md 3절, 2026-12-01)
+                        if (target === 'titleClue' && val.trim()) {
+                            fields.caseFields = fields.caseFields || {};
+                            if (!fields.caseFields[CLUE_FIELD]) fields.caseFields[CLUE_FIELD] = val.trim();
+                        }
+                        return;
+                    }
+                    if (!val.trim()) return;
+                    if (/^case:/.test(target)) {
+                        // 사건공통 관계인 필드({{사건.필드명}}). 여러 키면 빈 줄로 이어붙임
+                        const name = target.slice(5);
+                        fields.caseFields = fields.caseFields || {};
+                        fields.caseFields[name] = fields.caseFields[name] ? (fields.caseFields[name] + '\n\n' + val) : val;
+                    } else if (EXTERNAL_FREE_TEXT[target] || target === 'title') {
+                        const sep = target === 'title' ? ' ' : '\n\n';
+                        fields[target] = fields[target] ? (fields[target] + sep + val) : val;
+                    } else {
+                        fields[target] = val;
+                    }
+                });
+                if (composeTitle) fields.title = composeExternalTitle(Object.assign({ charge: fields.charge }, titleParts));
+                return fields;
+            }
+
+            /** 사건번호 표시 형식 'YYYY-NNNNNN'(번호 6자리, 2026-11-30 사용자 결정. 예전 5자리 자르기 폐지).
+             *  10자리 숫자(2026000001) 또는 'YYYY-숫자'(2026-00001, 2026-1)는 번호를 6자리로 맞춤 → 2026-000001.
+             *  번호가 6자리보다 길면 앞 0만 떼고 6자리까지 맞춤. 그 외 형식은 그대로(앞뒤 공백만 제거) */
+            function formatCaseNumber(value) {
+                const s = String(value === undefined || value === null ? '' : value).trim();
+                const m = s.match(/^(\d{4})-?(\d{1,})$/);
+                if (!m || (s.indexOf('-') === -1 && m[2].length !== 6)) return s;
+                let num = m[2].replace(/^0+/, '') || '0';
+                while (num.length < 6) num = '0' + num;
+                return m[1] + '-' + num;
+            }
+            /** 사건번호 비교용 키: 연도와 번호를 **숫자로** 비교(2026-000001 = 2026-00001 = 2026000001). 형식 밖이면 공백 제거한 글자 그대로 */
+            function caseNumberKey(value) {
+                const f = formatCaseNumber(value);
+                const m = f.match(/^(\d{4})-(\d+)$/);
+                return m ? m[1] + '-' + String(m[2].replace(/^0+/, '') || '0') : f;
+            }
+            /** 예전 이름(외부 목록 가져오기용) */
+            const formatExternalCaseNumber = formatCaseNumber;
+
+            /** 사람 한 명의 원본 값(vals: 키→값) → { label: 구분값, values: {필드명: 값} }.
+             *  같은 필드로 여러 키가 오면 키 설정(peopleKeys) 순서대로 **빈칸 하나로 이어 한 줄**(예: 주소 = 도로명+번지+호수+상세).
+             *  null·undefined·빈 값은 건너뜀. peopleSubMap: 키→필드명('구분'=분류 판단용, 'skip'=사용 안 함) */
+            function buildExternalPersonValues(peopleSubMap, vals, template) {
+                const map = peopleSubMap || {}, src = vals || {};
+                const setOrder = importKeysOf(template).peopleKeys.map(r => r.key);
+                const keys = Object.keys(map);
+                const rank = k => { const i = setOrder.indexOf(k); return i === -1 ? setOrder.length + keys.indexOf(k) : i; };
+                keys.sort((a, b) => rank(a) - rank(b));
+                const values = {};
+                let label = '';
+                keys.forEach(k => {
+                    const f = map[k], v = src[k];
+                    if (!f || f === 'skip' || v === undefined || v === null) return;
+                    const t = String(v).trim();
+                    if (!t) return;
+                    if (f === '구분') { label = t; return; }
+                    values[f] = values[f] ? values[f] + ' ' + t : t;
+                });
+                return { label: label, values: values };
+            }
+
+            /* ---------------- 서식 변수 치환 (순수 함수, docs/case-note.md 15절) ---------------- */
+            /** 관계인의 실제 필드 [{id,name,value,source}]: 분류 기본 필드(제외 안 된 것, 값 덮어쓰기) + 그 사람만의 추가 필드 */
+            function effectivePersonFields(person, template) {
+                if (!person) return [];
+                const removed = arr(person.removedFieldIds);
+                const values = isObj(person.fieldValues) ? person.fieldValues : {};
+                const fromRole = arr(template && template.personRoleFields && template.personRoleFields[person.role])
+                    .filter(f => removed.indexOf(f.id) === -1)
+                    .map(f => ({ id: f.id, name: f.name, value: str(values[f.id] !== undefined ? values[f.id] : (f.defaultValue || '')), source: 'role' }));
+                return fromRole.concat(arr(person.extraFields).map(f => ({ id: f.id, name: f.name, value: str(f.value), source: 'extra' })));
+            }
+
+            const CASE_VARS = { 사건번호: 'caseNumber', 제목: 'title', 사건개요: 'overview', 죄명: 'charge', 범죄사실: 'crimeFact', 참고사항: 'reference', 비고: 'remarks' };
+
+            /** 분류 이름(라벨) → 분류 id (사건공통 제외). 없으면 null */
+            function roleByLabel(template, label) {
+                const w = str(label).trim();
+                return roleOrder(template).filter(r => r !== 'case').find(r => roleInfo(template, r).label === w) || null;
+            }
+
+            /**
+             * 서식 본문의 변수를 사건 값으로 바꿈. 모든 변수에 '|기본값' 가능(빈 값일 때 대신 씀).
+             *  {{사건번호}} 등 사건 칸: 빈 값이면 '' (기존 동작)
+             *  {{식별자.필드}} (예: {{피의자1.이름}}, {{사건.일시}}): 빈 값이면 'OO'. 없는 식별자/필드는 그대로 둠
+             *  {{분류.필드}} (예: {{피의자.이름}}): 그 분류 모든 사람의 값을 ', ' 로 이어붙임. {{분류.수}} = 사람 수
+             *  {{#분류}}…{{/분류}}: 사람마다 반복(줄바꿈으로 구분). 안에서 {{필드}}, {{순번}}. 사람이 없으면 비움
+             */
+            function resolveTemplateText(rawText, caseObj, template) {
+                if (!rawText || !caseObj) return rawText || '';
+                const people = arr(caseObj.people).filter(isObj);
+                const fieldOf = (person, name) => effectivePersonFields(person, template).find(f => f.name === name);
+                const orDefault = (v, def, blank) => str(v).trim() ? str(v) : (def !== undefined ? def : blank);
+                let out = String(rawText);
+                // 1) 반복 블록
+                out = out.replace(/\{\{#([^{}]+?)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (whole, label, inner) => {
+                    const role = roleByLabel(template, label);
+                    if (!role) return whole;
+                    const body = inner.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+                    return people.filter(p => p.role === role).map((person, i) =>
+                        body.replace(/\{\{([^{}#\/.|]+?)(?:\|([^{}]*))?\}\}/g, (w, name, def) => {
+                            name = name.trim();
+                            if (name === '순번') return String(i + 1);
+                            const f = fieldOf(person, name);
+                            if (f) return orDefault(f.value, def, 'OO');
+                            if (CASE_VARS[name]) return w;           // 사건 칸은 아래에서
+                            return def !== undefined ? def : 'OO';     // 이 사람에게 없는 필드
+                        })).join('\n');
+                });
+                // 2) 사건 칸
+                out = out.replace(/\{\{\s*(사건번호|제목|사건개요|죄명|범죄사실|참고사항|비고)\s*(?:\|([^{}]*))?\}\}/g,
+                    (w, name, def) => orDefault(caseObj[CASE_VARS[name]], def, ''));
+                // 3) 식별자.필드 → 분류.필드
+                out = out.replace(/\{\{([^{}.|]+)\.([^{}|]+)(?:\|([^{}]*))?\}\}/g, (whole, left, name, def) => {
+                    left = left.trim(); name = name.trim();
+                    const person = people.find(p => p.slug === left);
+                    if (person) {
+                        const f = fieldOf(person, name);
+                        return f ? orDefault(f.value, def, 'OO') : whole;
+                    }
+                    const role = roleByLabel(template, left);
+                    if (!role) return whole;
+                    const group = people.filter(p => p.role === role);
+                    if (name === '수') return String(group.length);
+                    const vals = group.map(p => { const f = fieldOf(p, name); return f ? f.value.trim() : ''; }).filter(Boolean);
+                    return vals.length ? vals.join(', ') : (def !== undefined ? def : 'OO');
+                });
+                return out;
+            }
+
+            /* ---------------- 공유 JSON (version 1) — docs/case-note.md 3절, 형식 변경 금지 ---------------- */
+
+            /** 내보내기: scope 'template' = 템플릿만(cases:[]), 'all' = caseIds 로 고른 사건(없으면 전체),
+             *  'globalForms' = 공통 서식 보관함만(template 에 globalForms 하나, cases 키 없음 → 불러올 때 사건·다른 설정은 그대로, 2026-11-30) */
+            function toShareJson(db, opts) {
+                opts = opts || {};
+                if (opts.scope === 'globalForms') {
+                    return clone({ version: 1, exportedAt: opts.exportedAt || formatNow(), scope: 'globalForms', template: { globalForms: db.template.globalForms } });
+                }
+                let cases = [];
+                if (opts.scope !== 'template') {
+                    cases = Array.isArray(opts.caseIds) ? db.cases.filter(c => opts.caseIds.includes(c.id)) : db.cases;
+                }
+                return clone({ version: 1, exportedAt: opts.exportedAt || formatNow(), template: db.template, cases: cases });
+            }
+
+            const STATUS_ALIASES = { '진행중': '수사중', '이송': '이송판단', '불송치': '불송치(불입건)결정', '송치': '송치결정' };
+            function aliasStatus(c, template) {
+                const x = Object.assign({}, c);
+                const known = template.statusOptions.some(o => o.value === x.status);
+                if (!known && STATUS_ALIASES[x.status]) x.status = STATUS_ALIASES[x.status];
+                return x;
+            }
+
+            function addIfNew(target, items, isDup, onIdClash) {
+                let added = 0;
+                items.forEach(item => {
+                    if (target.some(o => isDup(o, item))) return;
+                    const x = Object.assign({}, item);
+                    if (onIdClash && target.some(o => o.id === x.id)) x.id = x.id + '_' + Date.now();
+                    target.push(x); added++;
+                });
+                return added;
+            }
+
+            /**
+             * 가져오기: 현재 DB + 공유 JSON → { db: 새 정식 DB, summary }. 현재 DB 는 변경하지 않음.
+             * replace: 파일에 "있는" 섹션만 교체(없는 섹션은 현재 것 유지). merge: 추가만, 기존 항목은 건드리지 않음.
+             */
+            function applyShareJson(db, parsed, mode, opts) {
+                const now = (opts && opts.now) || formatNow();
+                const hasCases = isObj(parsed) && Array.isArray(parsed.cases);
+                const rawT = isObj(parsed) && isObj(parsed.template) ? parsed.template : null;
+                if (!hasCases && !rawT) throw new Error('유효한 사건 관리 노트 JSON 파일이 아닙니다.');
+                const cur = clone(db);
+                const summary = { addedCases: 0, skippedCases: 0, addedTpl: 0 };
+                let template;
+
+                if (mode === 'replace') {
+                    template = Object.assign({}, cur.template);
+                    if (rawT) Object.keys(rawT).forEach(k => { template[k] = clone(rawT[k]); });
+                    template = normalizeTemplate(template);
+                } else {
+                    template = cur.template;
+                    if (rawT) {
+                        const inc = normalizeTemplate(Object.assign({ statusOptions: [], globalForms: [] }, clone(rawT)));
+                        const has = k => k in rawT;
+                        if (has('checklist')) inc.checklist.forEach(x => { if (!template.checklist.includes(x)) { template.checklist.push(x); summary.addedTpl++; } });
+                        const sameDoc = (o, f) => o.id === f.id || (o.title === f.title && o.content === f.content);
+                        if (has('forms')) summary.addedTpl += addIfNew(template.forms, inc.forms, sameDoc, true);
+                        if (has('globalForms')) summary.addedTpl += addIfNew(template.globalForms, inc.globalForms, sameDoc, true);
+                        if (has('customFields')) summary.addedTpl += addIfNew(template.customFields, inc.customFields, (o, f) => o.id === f.id);
+                        if (has('statusOptions')) summary.addedTpl += addIfNew(template.statusOptions, inc.statusOptions, (o, f) => o.value === f.value, true);
+                        if (has('chargeFactExamples')) summary.addedTpl += addIfNew(template.chargeFactExamples, inc.chargeFactExamples,
+                            (o, f) => o.id === f.id || (o.charge === f.charge && o.title === f.title && o.content === f.content), true);
+                        if (has('customRoles')) summary.addedTpl += addIfNew(template.customRoles, inc.customRoles, (o, f) => o.id === f.id);
+                        if (has('personRoleFields') || has('variables') || has('customRoles')) roleOrder(template).forEach(role => {
+                            if (!template.personRoleFields[role]) template.personRoleFields[role] = [];
+                            summary.addedTpl += addIfNew(template.personRoleFields[role], arr(inc.personRoleFields[role]), (o, f) => o.id === f.id || o.name === f.name);
+                        });
+                        Object.keys(rawT).forEach(k => { if (!(k in template) && k !== 'variables') template[k] = clone(rawT[k]); });
+                    }
+                }
+
+                // 사건이 0건인 파일(= '서식·템플릿만 내보내기', cases: [])은 덮어쓰기여도 사건 목록을 비우지 않음 (2026-11-30, 16절)
+                const incoming = hasCases && parsed.cases.length ? parsed.cases.filter(isObj).map(c => normalizeCase(aliasStatus(c, template), template, now)) : null;
+                let cases = cur.cases;
+                if (incoming && mode === 'replace') {
+                    cases = incoming;
+                } else if (incoming) {
+                    const ids = new Set(cases.map(c => c.id));
+                    incoming.forEach(c => {
+                        if (ids.has(c.id)) { summary.skippedCases++; return; }
+                        ids.add(c.id); cases.push(c); summary.addedCases++;
+                    });
+                }
+                const out = normalizeDB(Object.assign({}, cur, { template: template, cases: cases }), { now: now });
+                summary.caseCount = out.cases.length;
+                return { db: out, summary: summary };
+            }
+
+            return { normalizeDB, normalizeTemplate, normalizeCase, makeCase, formatExternalCaseNumber, formatCaseNumber, caseNumberKey, buildExternalPersonValues, classifyPersonLabel, applyExternalCase,
+                externalMappingFor, externalPeopleMappingFor, rememberExternalMapping, composeExternalTitle, buildExternalFields,
+                roleOrder, roleInfo, slugBase, isSamePerson, effectivePersonFields, resolveTemplateText, encodeVerified, formatNow, toShareJson, applyShareJson };
+        })();
+    
+</script>
+<script id="wf-core">
+/* wf-core — 사건 흐름(워크플로) 데이터 모양·검증·조건·추천 전담 모듈 (docs/workflow.md, ADR-0003)
+ * - 화면 코드는 이 모듈만 거쳐 워크플로 데이터를 만들고 바꾼다(ADR-0001 의 db-core 와 같은 방식).
+ * - 사건 데이터 해석(관계인 필드·서식 변수 치환)은 case-note 의 DBCore 를 그대로 쓴다(빌드가 함께 넣어 줌).
+ * - 워크플로는 "추천 지도": 조건은 추천 표시에만 쓰고 아무것도 자동 실행하지 않는다.
+ * - 구형 브라우저 호환: 옵셔널 체이닝·널 병합 연산자·괄호 없는 catch 쓰지 않음(CLAUDE.md 절대 규칙 6 점검 명령으로 확인).
+ *
+ * 묶음(bundle) 모양 — 파일 하나 = 서식 목록 1개 + 워크플로 여러 개:
+ * { format:'toi-workflow', version:1, exportedAt,
+ *   forms:[{ id, sourceId, category, title, content }],
+ *   workflows:[{ id, name, memo, rev, appliesWhen:<조건|null>, startStageId,
+ *     stages:[{ id, name, memo, formIds:[], checklist:[], dueDays:null|N, suggestStatus:'',
+ *               next:[{ to, label, when:<조건|null> }] }] }] }
+ *
+ * 조건(명세 패턴, JSON): { all:[..] } | { any:[..] } | { not:<조건> } | 단일 조건
+ *   { type:'clue',   op:'eq'|'ne',        value:'고소' }          접수단서(사건공통 필드 '접수단서')
+ *   { type:'charge', op:'includes'|'eq',  value:'사기' }          죄명
+ *   { type:'roleCount', role:'피의자', op:'gte'|'eq'|'lte', value:1 }  분류(이름) 인원 수
+ *   { type:'suspectIdentified', roles:['피의자','피고소인'], value:true|false }  이름이 비었거나 '불상'이면 특정 안 됨
+ *   { type:'checklistDone', text:'…', value:true|false }          사건 체크리스트 항목(문구 같음) 완료 여부
+ *   분류는 id 가 아니라 **이름**으로 가리킨다(사용자 분류 id 는 노트마다 다름).
+ */
+var WFCore = (function () {
+    'use strict';
+
+    var FORMAT = 'toi-workflow';
+    var VERSION = 1;
+    var UNKNOWN_NAMES = ['', '불상', '성명불상', '미상'];
+
+    function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+    function arr(x) { return Array.isArray(x) ? x : []; }
+    function str(x) { return (x === undefined || x === null) ? '' : String(x); }
+    function clone(x) { return JSON.parse(JSON.stringify(x)); }
+    var seq = 0;
+    function uid(prefix) { seq++; return prefix + '_' + Date.now().toString(36) + '_' + seq.toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function formatNow() {
+        var d = new Date();
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    function core() {
+        if (typeof DBCore === 'undefined') throw new Error('DBCore(case-note 의 db-core)가 없습니다. 빌드로 함께 넣어야 합니다.');
+        return DBCore;
+    }
+
+    /* ---------------- 조건 ---------------- */
+
+    var LEAF_TYPES = {
+        clue: { ops: ['eq', 'ne'] },
+        charge: { ops: ['includes', 'eq'] },
+        roleCount: { ops: ['gte', 'eq', 'lte'] },
+        suspectIdentified: { ops: [] },
+        checklistDone: { ops: [] }
+    };
+
+    /** 조건 정규화. 알 수 없는/빈 조건은 null(= 항상 참). 빈 all/any 도 null */
+    function normalizeCondition(c) {
+        if (!isObj(c)) return null;
+        if (Array.isArray(c.all) || Array.isArray(c.any)) {
+            var key = Array.isArray(c.all) ? 'all' : 'any';
+            var list = c[key].map(normalizeCondition).filter(function (x) { return x !== null; });
+            if (!list.length) return null;
+            var o = {}; o[key] = list; return o;
+        }
+        if (c.not !== undefined) {
+            var inner = normalizeCondition(c.not);
+            return inner === null ? null : { not: inner };
+        }
+        var def = LEAF_TYPES[c.type];
+        if (!def) return null;
+        var x = { type: c.type };
+        if (def.ops.length) x.op = def.ops.indexOf(c.op) !== -1 ? c.op : def.ops[0];
+        if (c.type === 'roleCount') {
+            x.role = str(c.role).trim();
+            var n = parseInt(c.value, 10);
+            x.value = isNaN(n) || n < 0 ? 1 : n;
+            if (!x.role) return null;
+        } else if (c.type === 'suspectIdentified') {
+            x.roles = arr(c.roles).map(function (r) { return str(r).trim(); }).filter(Boolean);
+            if (!x.roles.length) x.roles = ['피의자', '피고소인'];
+            x.value = c.value !== false;
+        } else if (c.type === 'checklistDone') {
+            x.text = str(c.text).trim();
+            x.value = c.value !== false;
+            if (!x.text) return null;
+        } else {
+            x.value = str(c.value).trim();
+            if (!x.value) return null;
+        }
+        return x;
+    }
+
+    /** 사건 → 조건 판단용 값. caseObj/template 는 case-note 정식 모양(DBCore 정규화 결과) */
+    function caseContext(caseObj, template) {
+        var D = core();
+        var c = isObj(caseObj) ? caseObj : {};
+        var people = arr(c.people).filter(isObj).map(function (p) {
+            var info = D.roleInfo(template, p.role);
+            var fields = D.effectivePersonFields(p, template);
+            var get = function (name) { var f = fields.filter(function (x) { return x.name === name && x.value.trim(); })[0]; return f ? f.value.trim() : ''; };
+            return { role: p.role, roleLabel: info ? info.label : '', name: get('이름'), fields: fields };
+        });
+        var casePerson = people.filter(function (p) { return p.role === 'case'; })[0];
+        var clue = '';
+        if (casePerson) { var cf = casePerson.fields.filter(function (f) { return f.name === '접수단서' && f.value.trim(); })[0]; clue = cf ? cf.value.trim() : ''; }
+        return {
+            clue: clue,
+            charge: str(c.charge).trim(),
+            status: str(c.status),
+            people: people.filter(function (p) { return p.role !== 'case'; }),
+            checklist: arr(c.checklist).filter(isObj).map(function (it) { return { text: str(it.text).trim(), done: !!it.done }; })
+        };
+    }
+
+    /** 조건 평가. null = 참. ctx = caseContext 결과 */
+    function evalCondition(cond, ctx) {
+        var c = normalizeCondition(cond);
+        return c === null ? true : evalNorm(c, ctx);
+    }
+    function evalNorm(c, ctx) {
+        if (c.all) return c.all.every(function (x) { return evalNorm(x, ctx); });
+        if (c.any) return c.any.some(function (x) { return evalNorm(x, ctx); });
+        if (c.not) return !evalNorm(c.not, ctx);
+        switch (c.type) {
+            case 'clue': return c.op === 'ne' ? ctx.clue !== c.value : ctx.clue === c.value;
+            case 'charge': return c.op === 'eq' ? ctx.charge === c.value : ctx.charge.indexOf(c.value) !== -1;
+            case 'roleCount': {
+                var n = ctx.people.filter(function (p) { return p.roleLabel === c.role; }).length;
+                return c.op === 'eq' ? n === c.value : c.op === 'lte' ? n <= c.value : n >= c.value;
+            }
+            case 'suspectIdentified': {
+                var sus = ctx.people.filter(function (p) { return c.roles.indexOf(p.roleLabel) !== -1; });
+                var identified = sus.some(function (p) { return UNKNOWN_NAMES.indexOf(p.name) === -1; });
+                return identified === c.value;
+            }
+            case 'checklistDone': {
+                var it = ctx.checklist.filter(function (x) { return x.text === c.text; })[0];
+                return (!!it && it.done) === c.value;
+            }
+        }
+        return false;
+    }
+
+    /** 조건 → 사람이 읽는 문장 (화면 표시용) */
+    function describeCondition(cond) {
+        var c = normalizeCondition(cond);
+        return c === null ? '조건 없음' : describeNorm(c);
+    }
+    function describeNorm(c) {
+        if (c.all) return c.all.map(wrap).join(' 그리고 ');
+        if (c.any) return c.any.map(wrap).join(' 또는 ');
+        if (c.not) return '아님(' + describeNorm(c.not) + ')';
+        switch (c.type) {
+            case 'clue': return '접수단서가 ' + c.value + (c.op === 'ne' ? '이(가) 아님' : '');
+            case 'charge': return '죄명이 ' + c.value + (c.op === 'eq' ? '' : ' 포함');
+            case 'roleCount': return c.role + ' ' + c.value + '명' + (c.op === 'eq' ? '' : c.op === 'lte' ? ' 이하' : ' 이상');
+            case 'suspectIdentified': return c.roles.join('·') + (c.value ? ' 특정됨' : ' 특정 안 됨');
+            case 'checklistDone': return '할 일 "' + c.text + '" ' + (c.value ? '완료' : '미완료');
+        }
+        return '';
+    }
+    function wrap(c) { return (c.all || c.any) ? '(' + describeNorm(c) + ')' : describeNorm(c); }
+
+    /* ---------------- 묶음 정규화·검증 ---------------- */
+
+    function normalizeForm(f) {
+        var x = isObj(f) ? Object.assign({}, f) : {};
+        x.id = str(x.id) || uid('wform');
+        x.sourceId = str(x.sourceId);
+        x.category = str(x.category);
+        x.title = str(x.title);
+        x.content = str(x.content);
+        return x;
+    }
+
+    function normalizeStage(s) {
+        var x = isObj(s) ? Object.assign({}, s) : {};
+        x.id = str(x.id) || uid('stage');
+        x.name = str(x.name);
+        x.memo = str(x.memo);
+        x.formIds = arr(x.formIds).map(str).filter(function (id, i, a) { return id && a.indexOf(id) === i; });
+        x.checklist = arr(x.checklist).map(function (t) { return str(t).trim(); }).filter(Boolean);
+        var d = parseInt(x.dueDays, 10);
+        x.dueDays = (x.dueDays === null || x.dueDays === undefined || x.dueDays === '' || isNaN(d) || d < 0) ? null : d;
+        x.suggestStatus = str(x.suggestStatus).trim();
+        x.next = arr(x.next).filter(isObj).map(function (n) {
+            return Object.assign({}, n, { to: str(n.to), label: str(n.label), when: normalizeCondition(n.when) });
+        }).filter(function (n) { return n.to; });
+        return x;
+    }
+
+    function normalizeWorkflow(w) {
+        var x = isObj(w) ? Object.assign({}, w) : {};
+        x.id = str(x.id) || uid('wf');
+        x.name = str(x.name) || '이름 없는 워크플로';
+        x.memo = str(x.memo);
+        var r = parseInt(x.rev, 10);
+        x.rev = isNaN(r) || r < 1 ? 1 : r;
+        x.appliesWhen = normalizeCondition(x.appliesWhen);
+        x.stages = arr(x.stages).map(normalizeStage);
+        var seen = {};
+        x.stages.forEach(function (s) { if (seen[s.id]) s.id = uid('stage'); seen[s.id] = true; });
+        x.startStageId = str(x.startStageId);
+        if (!seen[x.startStageId]) x.startStageId = x.stages.length ? x.stages[0].id : '';
+        return x;
+    }
+
+    /** 묶음 정규화(멱등). 모르는 속성은 보존. 깨진 참조는 지우지 않고 validateBundle 이 알려 줌 */
+    function normalizeBundle(raw) {
+        var b = isObj(raw) ? Object.assign({}, clone(raw)) : {};
+        b.format = FORMAT;
+        b.version = VERSION;
+        b.exportedAt = str(b.exportedAt);
+        b.forms = arr(b.forms).map(normalizeForm);
+        var seenF = {};
+        b.forms.forEach(function (f) { if (seenF[f.id]) f.id = uid('wform'); seenF[f.id] = true; });
+        b.workflows = arr(b.workflows).map(normalizeWorkflow);
+        var seenW = {};
+        b.workflows.forEach(function (w) { if (seenW[w.id]) w.id = uid('wf'); seenW[w.id] = true; });
+        return b;
+    }
+
+    /** 문제 목록 [{level:'error'|'warn', workflowId, stageId, msg}] (빈 배열 = 문제 없음) */
+    function validateBundle(bundle) {
+        var b = normalizeBundle(bundle);
+        var out = [];
+        var formIds = b.forms.map(function (f) { return f.id; });
+        b.workflows.forEach(function (w) {
+            var add = function (level, stageId, msg) { out.push({ level: level, workflowId: w.id, stageId: stageId || '', msg: '[' + w.name + '] ' + msg }); };
+            if (!w.stages.length) { add('warn', '', '단계가 없습니다.'); return; }
+            var ids = w.stages.map(function (s) { return s.id; });
+            w.stages.forEach(function (s) {
+                var nm = '단계 "' + (s.name || '(이름 없음)') + '"';
+                if (!s.name.trim()) add('warn', s.id, nm + ': 이름이 비어 있습니다.');
+                s.formIds.forEach(function (fid) { if (formIds.indexOf(fid) === -1) add('error', s.id, nm + ': 없는 서식을 가리킵니다(' + fid + ').'); });
+                s.next.forEach(function (n) { if (ids.indexOf(n.to) === -1) add('error', s.id, nm + ': 다음 단계가 없는 단계를 가리킵니다(' + n.to + ').'); });
+            });
+            // 시작 단계에서 닿지 않는 단계(경고만 — 아무 단계나 열 수 있으므로 오류 아님)
+            var reach = {}, stack = [w.startStageId];
+            while (stack.length) {
+                var id = stack.pop();
+                if (reach[id]) continue;
+                reach[id] = true;
+                var st = w.stages.filter(function (s) { return s.id === id; })[0];
+                if (st) st.next.forEach(function (n) { stack.push(n.to); });
+            }
+            w.stages.forEach(function (s) { if (!reach[s.id]) add('warn', s.id, '단계 "' + s.name + '": 시작 단계에서 이어지는 화살표가 없습니다.'); });
+        });
+        return out;
+    }
+
+    /* ---------------- 추천 (표시만, 자동 실행 없음) ---------------- */
+
+    /** 사건에 맞는 워크플로 후보. [{ id, name, matched, general }] — 조건에 맞는 것(matched) → 조건 없는 것(general) → 나머지 순 */
+    function recommendWorkflows(bundle, caseObj, template) {
+        var b = normalizeBundle(bundle);
+        var ctx = caseContext(caseObj, template);
+        var list = b.workflows.map(function (w, i) {
+            var general = w.appliesWhen === null;
+            return { id: w.id, name: w.name, general: general, matched: !general && evalCondition(w.appliesWhen, ctx), order: i };
+        });
+        var rank = function (x) { return x.matched ? 0 : x.general ? 1 : 2; };
+        list.sort(function (a, b2) { return rank(a) - rank(b2) || a.order - b2.order; });
+        return list.map(function (x) { return { id: x.id, name: x.name, matched: x.matched, general: x.general }; });
+    }
+
+    /** 단계의 다음 화살표들 + 추천 여부. [{ to, toName, label, when, condText, recommended }] — 조건 없는 화살표는 recommended=false */
+    function nextOptions(workflow, stageId, caseObj, template) {
+        var w = normalizeWorkflow(workflow);
+        var st = w.stages.filter(function (s) { return s.id === stageId; })[0];
+        if (!st) return [];
+        var ctx = caseContext(caseObj, template);
+        return st.next.map(function (n) {
+            var target = w.stages.filter(function (s) { return s.id === n.to; })[0];
+            return { to: n.to, toName: target ? target.name : '(없는 단계)', label: n.label, when: n.when,
+                     condText: describeCondition(n.when), recommended: n.when !== null && evalCondition(n.when, ctx) };
+        });
+    }
+
+    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText) */
+    function previewForm(form, caseObj, template) {
+        return core().resolveTemplateText(str(form && form.content), caseObj, template);
+    }
+
+    /* ---------------- 공통 서식 불러오기 (어댑터 / 부패 방지 계층) ---------------- */
+
+    /** case-note 파일(공통 서식만 백업·전체 백업·템플릿) 또는 서식 배열 → [{sourceId, category, title, content}]
+     *  case-note 형식이 바뀌면 여기만 고친다 */
+    function formsFromCaseNote(parsed) {
+        var list;
+        if (Array.isArray(parsed)) list = parsed;
+        else if (isObj(parsed) && isObj(parsed.template) && Array.isArray(parsed.template.globalForms)) list = parsed.template.globalForms;
+        else if (isObj(parsed) && Array.isArray(parsed.globalForms)) list = parsed.globalForms;
+        else throw new Error('공통 서식(globalForms)이 들어 있는 사건 관리 노트 JSON 이 아닙니다.');
+        return list.filter(isObj).map(function (g) {
+            return { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
+        }).filter(function (g) { return g.title.trim() || g.content.trim(); });
+    }
+
+    /** 불러온 서식과 묶음의 서식 비교. 짝 찾기: sourceId 같음 → (없으면) 제목+내용 같음.
+     *  { added:[incoming], changed:[{ id, before, after }], same:N } */
+    function diffForms(bundle, incoming) {
+        var b = normalizeBundle(bundle);
+        var res = { added: [], changed: [], same: 0 };
+        arr(incoming).forEach(function (g) {
+            var hit = b.forms.filter(function (f) { return g.sourceId && f.sourceId === g.sourceId; })[0]
+                || b.forms.filter(function (f) { return f.title === g.title && f.content === g.content; })[0];
+            if (!hit) { res.added.push(g); return; }
+            if (hit.title === g.title && hit.content === g.content && hit.category === g.category) { res.same++; return; }
+            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content },
+                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId } });
+        });
+        return res;
+    }
+
+    /** diff 반영: 새 서식은 모두 추가, 바뀐 서식은 acceptIds 에 든 것만 교체. 새 묶음을 돌려줌(입력은 안 바꿈) */
+    function applyFormDiff(bundle, diff, acceptIds) {
+        var b = normalizeBundle(bundle);
+        var accept = arr(acceptIds);
+        arr(diff && diff.changed).forEach(function (ch) {
+            if (accept.indexOf(ch.id) === -1) return;
+            var f = b.forms.filter(function (x) { return x.id === ch.id; })[0];
+            if (f) { f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content; if (ch.after.sourceId) f.sourceId = ch.after.sourceId; }
+        });
+        arr(diff && diff.added).forEach(function (g) {
+            b.forms.push(normalizeForm({ sourceId: g.sourceId, category: g.category, title: g.title, content: g.content }));
+        });
+        return b;
+    }
+
+    /* ---------------- 내보내기 ---------------- */
+
+    function sameWorkflow(a, b) {
+        var strip = function (w) { var x = clone(w); delete x.rev; return JSON.stringify(x); };
+        return strip(a) === strip(b);
+    }
+
+    /** 내보낼 묶음: 불러왔을 때(previous)와 내용이 다른 워크플로는 rev +1. 새 워크플로는 rev 그대로(1) */
+    function prepareExport(bundle, previous, opts) {
+        var b = normalizeBundle(bundle);
+        var prev = previous ? normalizeBundle(previous) : { workflows: [] };
+        b.workflows.forEach(function (w) {
+            var old = prev.workflows.filter(function (x) { return x.id === w.id; })[0];
+            if (old && !sameWorkflow(old, w)) w.rev = Math.max(w.rev, old.rev) + 1;
+        });
+        b.exportedAt = (opts && opts.exportedAt) || formatNow();
+        return b;
+    }
+
+    function emptyBundle() { return normalizeBundle({}); }
+
+    return {
+        FORMAT: FORMAT, VERSION: VERSION,
+        normalizeCondition: normalizeCondition, evalCondition: evalCondition, describeCondition: describeCondition, caseContext: caseContext,
+        normalizeBundle: normalizeBundle, validateBundle: validateBundle, emptyBundle: emptyBundle,
+        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm,
+        formsFromCaseNote: formsFromCaseNote, diffForms: diffForms, applyFormDiff: applyFormDiff,
+        prepareExport: prepareExport, uid: uid
+    };
+})();
+
+</script>
+<script>
+    (function () {
+        var el = document.getElementById('selfCheck');
+        var ok = typeof DBCore !== 'undefined' && typeof WFCore !== 'undefined';
+        el.textContent = ok ? '✅ 핵심 규칙 불러옴 (DBCore + WFCore)' : '❌ 핵심 규칙을 불러오지 못했습니다';
+    })();
+</script>
+</body>
+</html>

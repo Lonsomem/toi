@@ -1,0 +1,386 @@
+﻿{
+  "format": "toi-workflow",
+  "version": 1,
+  "exportedAt": "2026-12-01 09:00",
+  "forms": [
+    {
+      "sourceId": "gf_wf_1",
+      "category": "접수",
+      "title": "사건 접수 보고",
+      "content": "■ 사건번호: {{사건번호}}\n■ 접수단서: {{사건.접수단서|미기재}}\n■ 죄명: {{죄명}}\n■ 고소인: {{고소인.이름|OO}}\n■ 피고소인: {{피고소인.이름|OO}}\n\n위 사건을 접수하였기에 보고합니다.",
+      "id": "wform_mx3hdv0m_1g8"
+    },
+    {
+      "sourceId": "gf_wf_2",
+      "category": "고소인 조사",
+      "title": "고소인 출석요구",
+      "content": "{{고소인1.이름|OO}} 귀하\n\n귀하가 제출한 고소사건({{사건번호}}, {{죄명}})과 관련하여 고소인 진술을 듣고자 하니 OO월 OO일 OO시까지 출석하여 주시기 바랍니다.",
+      "id": "wform_mx3hdv0m_2x6"
+    },
+    {
+      "sourceId": "gf_wf_3",
+      "category": "고소인 조사",
+      "title": "고소인 진술조서 문답 틀",
+      "content": "문: 고소인은 피고소인 {{피고소인1.이름|OO}}을(를) 어떻게 알게 되었나요.\n답: \n문: 피해 일시·장소·금액은 어떻게 되나요.\n답: \n문: 피고소인의 처벌을 원하나요.\n답: ",
+      "id": "wform_mx3hdv0m_3hq"
+    },
+    {
+      "sourceId": "gf_wf_4",
+      "category": "피의자 특정",
+      "title": "통신사실 확인자료 제공요청 필요성",
+      "content": "피의자가 범행에 사용한 전화번호 {{피고소인1.연락처|OO}}의 가입자 및 사용자를 특정하기 위하여 통신사실 확인자료 제공요청이 필요함.",
+      "id": "wform_mx3hdv0m_4ya"
+    },
+    {
+      "sourceId": "gf_wf_5",
+      "category": "피의자 조사",
+      "title": "피의자 출석요구",
+      "content": "{{피고소인1.이름|OO}} 귀하\n\n귀하에 대한 {{죄명}} 사건({{사건번호}})과 관련하여 피의자 신문을 하고자 하니 OO월 OO일 OO시까지 출석하여 주시기 바랍니다.",
+      "id": "wform_mx3hdv0m_5ge"
+    },
+    {
+      "sourceId": "gf_wf_6",
+      "category": "영장신청",
+      "title": "금융계좌 압수수색영장 필요성",
+      "content": "피의자 {{피고소인1.이름|OO}}이(가) 피해금을 송금받은 계좌의 거래내역을 확인하여 피해금의 흐름과 공범 여부를 밝히기 위하여 압수수색이 필요함.",
+      "id": "wform_mx3hdv0m_6ob"
+    },
+    {
+      "sourceId": "gf_wf_7",
+      "category": "송치",
+      "title": "송치 결정 의견 요지",
+      "content": "피의자 {{피고소인1.이름|OO}}에 대한 {{죄명}} 혐의는 고소인 진술, 계좌 거래내역 등 증거에 의하여 인정되므로 송치함.\n\n[범죄사실]\n{{범죄사실}}",
+      "id": "wform_mx3hdv0m_720"
+    },
+    {
+      "sourceId": "gf_wf_8",
+      "category": "불송치",
+      "title": "불송치(혐의없음) 이유 요지",
+      "content": "고소인 {{고소인1.이름|OO}}의 진술 외에 피의자 {{피고소인1.이름|OO}}의 {{죄명}} 혐의를 인정할 증거가 없어 혐의없음(증거불충분) 의견으로 불송치함.",
+      "id": "wform_mx3hdv0m_86c"
+    },
+    {
+      "sourceId": "gf_wf_9",
+      "category": "수사중지",
+      "title": "수사중지(피의자 불상) 결정 요지",
+      "content": "{{죄명}} 사건({{사건번호}})의 피의자를 특정하기 위하여 통신·계좌 수사를 하였으나 특정되지 않아 수사중지(피의자 중지)함.",
+      "id": "wform_mx3hdv0m_9wx"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "wf_complaint",
+      "name": "고소·고발 사건 기본",
+      "memo": "[예시] 고소·고발·진정 접수 사건의 큰 흐름",
+      "appliesWhen": {
+        "any": [
+          {
+            "type": "clue",
+            "op": "eq",
+            "value": "고소"
+          },
+          {
+            "type": "clue",
+            "op": "eq",
+            "value": "고발"
+          },
+          {
+            "type": "clue",
+            "op": "eq",
+            "value": "진정"
+          }
+        ]
+      },
+      "startStageId": "st_recv",
+      "stages": [
+        {
+          "id": "st_recv",
+          "name": "접수",
+          "formIds": [
+            "wform_mx3hdv0m_1g8"
+          ],
+          "checklist": [
+            "고소장·첨부자료 검토",
+            "관할 확인"
+          ],
+          "dueDays": 3,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "st_comp",
+              "label": "고소인 조사로",
+              "when": null
+            }
+          ],
+          "memo": ""
+        },
+        {
+          "id": "st_comp",
+          "name": "고소인 조사",
+          "formIds": [
+            "wform_mx3hdv0m_2x6",
+            "wform_mx3hdv0m_3hq"
+          ],
+          "checklist": [
+            "고소인 출석 조사",
+            "증거자료 제출 받기"
+          ],
+          "dueDays": 14,
+          "next": [
+            {
+              "to": "st_susq",
+              "label": "피의자 특정됨",
+              "when": {
+                "type": "suspectIdentified",
+                "roles": [
+                  "피의자",
+                  "피고소인",
+                  "피고발인"
+                ],
+                "value": true
+              }
+            },
+            {
+              "to": "st_find",
+              "label": "피의자 불상",
+              "when": {
+                "type": "suspectIdentified",
+                "roles": [
+                  "피의자",
+                  "피고소인",
+                  "피고발인"
+                ],
+                "value": false
+              }
+            }
+          ],
+          "memo": "",
+          "suggestStatus": ""
+        },
+        {
+          "id": "st_find",
+          "name": "피의자 특정 수사",
+          "formIds": [
+            "wform_mx3hdv0m_4ya"
+          ],
+          "checklist": [
+            "통신사실 확인자료 요청",
+            "계좌 명의인 확인"
+          ],
+          "dueDays": 30,
+          "next": [
+            {
+              "to": "st_susq",
+              "label": "특정됨",
+              "when": {
+                "type": "suspectIdentified",
+                "roles": [
+                  "피의자",
+                  "피고소인",
+                  "피고발인"
+                ],
+                "value": true
+              }
+            },
+            {
+              "to": "st_stop",
+              "label": "특정 안 됨",
+              "when": {
+                "type": "suspectIdentified",
+                "roles": [
+                  "피의자",
+                  "피고소인",
+                  "피고발인"
+                ],
+                "value": false
+              }
+            }
+          ],
+          "memo": "",
+          "suggestStatus": ""
+        },
+        {
+          "id": "st_susq",
+          "name": "피의자 조사",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 출석 조사"
+          ],
+          "dueDays": 14,
+          "next": [
+            {
+              "to": "st_warrant",
+              "label": "강제수사 필요",
+              "when": null
+            },
+            {
+              "to": "st_send",
+              "label": "혐의 인정",
+              "when": null
+            },
+            {
+              "to": "st_nosend",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ],
+          "memo": "",
+          "suggestStatus": ""
+        },
+        {
+          "id": "st_warrant",
+          "name": "영장 신청",
+          "formIds": [
+            "wform_mx3hdv0m_6ob"
+          ],
+          "checklist": [
+            "영장 신청서 작성"
+          ],
+          "suggestStatus": "영장신청",
+          "next": [
+            {
+              "to": "st_send",
+              "label": "송치로",
+              "when": null
+            },
+            {
+              "to": "st_nosend",
+              "label": "불송치로",
+              "when": null
+            }
+          ],
+          "memo": "",
+          "dueDays": null
+        },
+        {
+          "id": "st_send",
+          "name": "송치",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "checklist": [
+            "수사결과보고서 작성"
+          ],
+          "suggestStatus": "송치결정",
+          "memo": "",
+          "dueDays": null,
+          "next": []
+        },
+        {
+          "id": "st_nosend",
+          "name": "불송치",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "checklist": [
+            "불송치 결정서 작성",
+            "고소인 통지"
+          ],
+          "suggestStatus": "불송치(불입건)결정",
+          "memo": "",
+          "dueDays": null,
+          "next": []
+        },
+        {
+          "id": "st_stop",
+          "name": "수사중지",
+          "formIds": [
+            "wform_mx3hdv0m_9wx"
+          ],
+          "checklist": [
+            "수사중지 결정서 작성"
+          ],
+          "suggestStatus": "수사중지(관리미제)",
+          "memo": "",
+          "dueDays": null,
+          "next": []
+        }
+      ],
+      "rev": 1
+    },
+    {
+      "id": "wf_cognize",
+      "name": "인지 사건 기본",
+      "memo": "[예시] 현장 인지 사건",
+      "appliesWhen": {
+        "type": "clue",
+        "op": "eq",
+        "value": "인지"
+      },
+      "startStageId": "st_c1",
+      "stages": [
+        {
+          "id": "st_c1",
+          "name": "인지·입건",
+          "checklist": [
+            "인지보고서 작성"
+          ],
+          "dueDays": 1,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "st_c2",
+              "label": "피의자 조사로",
+              "when": null
+            }
+          ],
+          "memo": "",
+          "formIds": []
+        },
+        {
+          "id": "st_c2",
+          "name": "피의자 조사",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 출석 조사",
+            "참고인 조사"
+          ],
+          "dueDays": 14,
+          "next": [
+            {
+              "to": "st_c3",
+              "label": "혐의 인정",
+              "when": null
+            },
+            {
+              "to": "st_c4",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ],
+          "memo": "",
+          "suggestStatus": ""
+        },
+        {
+          "id": "st_c3",
+          "name": "송치",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "suggestStatus": "송치결정",
+          "memo": "",
+          "checklist": [],
+          "dueDays": null,
+          "next": []
+        },
+        {
+          "id": "st_c4",
+          "name": "불송치",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "suggestStatus": "불송치(불입건)결정",
+          "memo": "",
+          "checklist": [],
+          "dueDays": null,
+          "next": []
+        }
+      ],
+      "rev": 1
+    }
+  ]
+}

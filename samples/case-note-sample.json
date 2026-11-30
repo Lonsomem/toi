@@ -62,17 +62,17 @@
     ],
     "customRoles": [
       {
-        "id": "role_1796055589992_8_785",
+        "id": "role_1796056025865_8_739",
         "label": "피의자",
         "icon": "🏷️"
       },
       {
-        "id": "role_1796055589992_16_827",
+        "id": "role_1796056025866_16_288",
         "label": "고발인",
         "icon": "🏷️"
       },
       {
-        "id": "role_1796055589992_22_582",
+        "id": "role_1796056025866_22_478",
         "label": "피고발인",
         "icon": "🏷️"
       }
@@ -90,7 +90,7 @@
           "defaultValue": ""
         },
         {
-          "id": "pf_case_1796055589991_1_366",
+          "id": "pf_case_1796056025864_1_787",
           "name": "접수단서",
           "defaultValue": ""
         }
@@ -161,68 +161,68 @@
           "defaultValue": ""
         }
       ],
-      "role_1796055589992_8_785": [
+      "role_1796056025865_8_739": [
         {
-          "id": "pf_custom_1796055589992_9_101",
+          "id": "pf_custom_1796056025865_9_115",
           "name": "이름",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_10_363",
+          "id": "pf_custom_1796056025865_10_295",
           "name": "연락처",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_11_743",
+          "id": "pf_custom_1796056025865_11_733",
           "name": "주민번호",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_12_137",
+          "id": "pf_custom_1796056025865_12_928",
           "name": "주소",
           "defaultValue": ""
         }
       ],
-      "role_1796055589992_16_827": [
+      "role_1796056025866_16_288": [
         {
-          "id": "pf_custom_1796055589992_17_947",
+          "id": "pf_custom_1796056025866_17_703",
           "name": "이름",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_18_46",
+          "id": "pf_custom_1796056025866_18_136",
           "name": "연락처",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_19_760",
+          "id": "pf_custom_1796056025866_19_615",
           "name": "주민번호",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_20_665",
+          "id": "pf_custom_1796056025866_20_973",
           "name": "주소",
           "defaultValue": ""
         }
       ],
-      "role_1796055589992_22_582": [
+      "role_1796056025866_22_478": [
         {
-          "id": "pf_custom_1796055589992_23_936",
+          "id": "pf_custom_1796056025866_23_136",
           "name": "이름",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_24_840",
+          "id": "pf_custom_1796056025866_24_479",
           "name": "연락처",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_25_171",
+          "id": "pf_custom_1796056025866_25_164",
           "name": "주민번호",
           "defaultValue": ""
         },
         {
-          "id": "pf_custom_1796055589992_26_941",
+          "id": "pf_custom_1796056025866_26_800",
           "name": "주소",
           "defaultValue": ""
         }
@@ -392,7 +392,7 @@
   },
   "cases": [
     {
-      "id": "case_1796055589990_0_117",
+      "id": "case_1796056025863_0_92",
       "caseNumber": "2026-000101",
       "status": "수사중",
       "title": "[고소] 사기 - 가나다 / 마바사",
@@ -403,7 +403,32 @@
       "remarks": "메모 예시: 피해금 반환 의사 확인 필요",
       "createdAt": "2026-12-01",
       "updatedAt": "2026-12-01 09:00",
-      "checklist": [],
+      "checklist": [
+        {
+          "id": "chk_ex1",
+          "text": "고소장·첨부자료 검토",
+          "done": true,
+          "date": "2026-11-20"
+        },
+        {
+          "id": "chk_ex2",
+          "text": "관할 확인",
+          "done": true,
+          "date": "2026-11-20"
+        },
+        {
+          "id": "chk_ex3",
+          "text": "고소인 출석 조사",
+          "done": false,
+          "date": ""
+        },
+        {
+          "id": "chk_ex4",
+          "text": "증거자료 제출 받기",
+          "done": false,
+          "date": ""
+        }
+      ],
       "forms": [],
       "schedules": [
         {
@@ -416,19 +441,19 @@
       "customValues": {},
       "people": [
         {
-          "id": "person_1796055589990_86197",
+          "id": "person_1796056025864_93725",
           "role": "case",
           "subLabel": "사건",
           "slug": "사건",
           "label": "",
           "fieldValues": {
-            "pf_case_1796055589991_1_366": "고소"
+            "pf_case_1796056025864_1_787": "고소"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589991_2_707",
+          "id": "person_1796056025864_2_855",
           "role": "complainant",
           "subLabel": "고소인",
           "slug": "고소인1",
@@ -443,7 +468,7 @@
           "extraFields": []
         },
         {
-          "id": "person_1796055589991_3_432",
+          "id": "person_1796056025864_3_718",
           "role": "accused",
           "subLabel": "피고소인",
           "slug": "피고소인1",
@@ -460,7 +485,7 @@
       "autoLoadedFormIds": []
     },
     {
-      "id": "case_1796055589991_4_479",
+      "id": "case_1796056025865_4_871",
       "caseNumber": "2026-000102",
       "status": "수사중",
       "title": "[고소] 사기 - 불상 / 아자차",
@@ -471,25 +496,38 @@
       "remarks": "",
       "createdAt": "2026-12-01",
       "updatedAt": "2026-12-01 09:00",
-      "checklist": [],
+      "checklist": [
+        {
+          "id": "chk_ex5",
+          "text": "고소인 출석 조사",
+          "done": true,
+          "date": "2026-11-25"
+        },
+        {
+          "id": "chk_ex6",
+          "text": "통신사실 확인자료 요청",
+          "done": false,
+          "date": ""
+        }
+      ],
       "forms": [],
       "schedules": [],
       "customValues": {},
       "people": [
         {
-          "id": "person_1796055589991_68095",
+          "id": "person_1796056025865_50283",
           "role": "case",
           "subLabel": "사건",
           "slug": "사건",
           "label": "",
           "fieldValues": {
-            "pf_case_1796055589991_1_366": "고소"
+            "pf_case_1796056025864_1_787": "고소"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_5_981",
+          "id": "person_1796056025865_5_599",
           "role": "complainant",
           "subLabel": "고소인",
           "slug": "고소인1",
@@ -502,7 +540,7 @@
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_6_255",
+          "id": "person_1796056025865_6_722",
           "role": "accused",
           "subLabel": "피고소인",
           "slug": "피고소인1",
@@ -518,7 +556,7 @@
       "autoLoadedFormIds": []
     },
     {
-      "id": "case_1796055589992_7_290",
+      "id": "case_1796056025865_7_677",
       "caseNumber": "2026-000103",
       "status": "수사중",
       "title": "[인지] 도박 - 카타파 / 불상",
@@ -535,32 +573,32 @@
       "customValues": {},
       "people": [
         {
-          "id": "person_1796055589992_91818",
+          "id": "person_1796056025865_8219",
           "role": "case",
           "subLabel": "사건",
           "slug": "사건",
           "label": "",
           "fieldValues": {
-            "pf_case_1796055589991_1_366": "인지"
+            "pf_case_1796056025864_1_787": "인지"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_13_285",
-          "role": "role_1796055589992_8_785",
+          "id": "person_1796056025865_13_164",
+          "role": "role_1796056025865_8_739",
           "subLabel": "피의자",
           "slug": "피의자1",
           "label": "피의자",
           "fieldValues": {
-            "pf_custom_1796055589992_9_101": "카타파",
-            "pf_custom_1796055589992_10_363": "010-0000-0004"
+            "pf_custom_1796056025865_9_115": "카타파",
+            "pf_custom_1796056025865_10_295": "010-0000-0004"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_14_324",
+          "id": "person_1796056025866_14_853",
           "role": "witness",
           "subLabel": "참고인",
           "slug": "참고인1",
@@ -576,7 +614,7 @@
       "autoLoadedFormIds": []
     },
     {
-      "id": "case_1796055589992_15_632",
+      "id": "case_1796056025866_15_653",
       "caseNumber": "2026-000104",
       "status": "송치결정",
       "title": "[고발] 횡령 - 더러머 / 버서어",
@@ -593,38 +631,38 @@
       "customValues": {},
       "people": [
         {
-          "id": "person_1796055589992_96398",
+          "id": "person_1796056025866_97575",
           "role": "case",
           "subLabel": "사건",
           "slug": "사건",
           "label": "",
           "fieldValues": {
-            "pf_case_1796055589991_1_366": "고발"
+            "pf_case_1796056025864_1_787": "고발"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_21_405",
-          "role": "role_1796055589992_16_827",
+          "id": "person_1796056025866_21_204",
+          "role": "role_1796056025866_16_288",
           "subLabel": "고발인",
           "slug": "고발인1",
           "label": "고발인",
           "fieldValues": {
-            "pf_custom_1796055589992_17_947": "버서어"
+            "pf_custom_1796056025866_17_703": "버서어"
           },
           "removedFieldIds": [],
           "extraFields": []
         },
         {
-          "id": "person_1796055589992_27_637",
-          "role": "role_1796055589992_22_582",
+          "id": "person_1796056025866_27_11",
+          "role": "role_1796056025866_22_478",
           "subLabel": "피고발인",
           "slug": "피고발인1",
           "label": "피고발인",
           "fieldValues": {
-            "pf_custom_1796055589992_23_936": "더러머",
-            "pf_custom_1796055589992_25_171": "750505-1000005"
+            "pf_custom_1796056025866_23_136": "더러머",
+            "pf_custom_1796056025866_25_164": "750505-1000005"
           },
           "removedFieldIds": [],
           "extraFields": []

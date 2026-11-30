@@ -11,7 +11,10 @@
 | `tests/case-note/*.test.js` | `case-note.html` 테스트(저장소 포함, `node` 로 실행 — 방법은 파일 상단). `db-core.test.js` 는 Node 만으로 실행, `missing-slots.test.js`·`entry-points.test.js`(진입점→db-core 연결, 손상 DB 읽기 전용) 는 Playwright 필요 | `docs/case-note.md` 13·14·15절 |
 | `docs/adr/*.md` | 되돌리기 어려운 설계 결정 기록(ADR). **재검토 전 반드시 읽을 것** — 0001: 데이터 모양은 `db-core` 단일 모듈, 0002: 관계인 분류 사용자 추가(고정 4종 → 4종+사용자 분류), 0003: 워크플로 = 추천 지도(강제 안 함)·편집 도구 분리 | — |
 | `samples/case-note-sample.json` | case-note 공유 JSON(v1) 예시 — 가상 사건 4건(고소·피의자 불상·인지·고발/종결), 사건공통 `접수단서`, 단계별 공통 서식 9건(category=단계). 📦 JSON 백업 창에서 불러오기 / 워크플로 도구 시험 사건·서식 원천용. DBCore 로 생성 | `docs/workflow.md` |
-| (설계만) `workflow-builder.html` | 사건 흐름(워크플로) 편집 도구 — **미구현**, 설계 확정 | `docs/workflow.md` |
+| `workflow-builder.html` | 사건 흐름(워크플로) 편집 도구. **빌드 산출물**. (2026-12-01) 핵심 규칙 `wf-core` 만 구현(조건·추천·검증·서식 불러오기/비교·rev), **편집 화면·case-note 🧭 연동은 미구현** | `docs/workflow.md` 9절 |
+| `workflow-tools/src/*`, `workflow-tools/build.py` | 위 파일 소스. 빌드가 `case-note.html` 의 `db-core` 를 복사해 넣음 | 〃 |
+| `tests/workflow/wf-core.test.js` | `wf-core` 테스트(Node 만, 빌드 최신 여부도 검사) | 〃 |
+| `samples/workflow-sample.json` | 워크플로 묶음 예시(예시 노트의 공통 서식 9건 + 워크플로 2개) | 〃 |
 | `samples/external-import-sample.json` | 외부 사건목록 가져오기 직접 테스트용 예시 파일(가상 데이터, 사용자 내부 시스템 키 형식) | `docs/case-note.md` 8절 9 |
 | `qr-receiver.html` | QR 수신기(폰/웹캠 PC). **빌드 산출물**. (송신은 별도 파일 없이 `pdf-manual-search.html` 의 [📡 QR로 전송] 에 내장 — `qr-sender.html` 은 제거됨) | `docs/qr-transfer.md` |
 | `qr-tools/src/*` | 수신기 소스 + **공유 코어**(`core.js` QX, `qr-encoder.js`: 검색기 빌드도 사용). 수정 후 `python3 qr-tools/build.py` | 〃 |
@@ -23,7 +26,7 @@
 | (미구현) 내부망 로컬 LLM | QR 전송 대신 내부망 PC에 경량 LLM(Qwen) + RAG 로 매뉴얼 질의. 모델 선택·반입 절차만 검토됨, 코드 없음 | `docs/local-llm.md` |
 
 ## 절대 규칙
-1. **`qr-receiver.html`/`pdf-manual-search.html` 을 직접 수정하지 말 것.** `qr-tools/src`(→ `python3 qr-tools/build.py`) 또는 `pdf-tools/src`(→ `python3 pdf-tools/build.py`) 수정. `pdf-tools/build.py` 는 `qr-tools/src/core.js`(QX)와 `qr-encoder.js` 를 가져다 쓰므로 이 둘을 바꾸면 **두 빌드를 모두 재실행**.
+1. **`qr-receiver.html`/`pdf-manual-search.html` 을 직접 수정하지 말 것.** `qr-tools/src`(→ `python3 qr-tools/build.py`) 또는 `pdf-tools/src`(→ `python3 pdf-tools/build.py`) 수정. `pdf-tools/build.py` 는 `qr-tools/src/core.js`(QX)와 `qr-encoder.js` 를 가져다 쓰므로 이 둘을 바꾸면 **두 빌드를 모두 재실행**. `workflow-builder.html` 도 같음(`workflow-tools/src` → `python3 workflow-tools/build.py`). **`case-note.html` 의 `db-core` 를 바꾸면 워크플로 빌드도 재실행**(`tests/workflow/wf-core.test.js` B0 가 검사).
 2. `case-note.html` 의 데이터 모양(기본값·마이그레이션·가져오기/내보내기 규칙)은 **`<script id="db-core">` 에만** 둔다(ADR-0001, `docs/case-note.md` 14절). `case-note.html` 은 단일 파일. 새 동적 영역(innerHTML 로 그리는 컨테이너·카운터 span)을 추가하면 `buildCleanHtmlDocumentString()` 의 `dynamicContainerIds` 에 id 추가.
 3. 데이터 변경 후에는 반드시 `this.onStateChanged()`. 스키마 속성 추가 시 기본값은 `db-core` 의 `normalizeTemplate`/`normalizeCase` 에(+ `tests/case-note/db-core.test.js`). 저장은 반드시 `app.encodeForSave()`(검증 인코딩) 경유 — 내장 DB 가 손상돼 열린 경우 `app.readOnly` 로 저장이 막힘(ADR-0001).
 4. 공유 JSON(version 1) 형식은 깨지 않는다 (기존 환경 호환). 새 속성은 선택(optional)으로.
@@ -39,7 +42,7 @@
 - 사용자는 "코드 작성 전에 먼저 이야기하자"를 자주 요청함 → 그 경우 설계·질문만 하고 코드는 쓰지 않는다.
 
 ## 목표·미구현 항목
-**`docs/roadmap.md`** 에 모아 둠(2026-12-01 CLAUDE.md 에서 이동). 원칙: 편집 도구는 별도 파일 → JSON, case-note 는 불러와서 보기·넣기만. 현재 진행: **사건 흐름(워크플로) 설계 확정, 코드 없음** — `docs/workflow.md`, ADR-0003.
+**`docs/roadmap.md`** 에 모아 둠(2026-12-01 CLAUDE.md 에서 이동). 원칙: 편집 도구는 별도 파일 → JSON, case-note 는 불러와서 보기·넣기만. 현재 진행: **사건 흐름(워크플로) — 핵심 규칙 완료, 다음은 편집 화면** — `docs/workflow.md`(7·9절), ADR-0003.
 
 ## Agent skills
 
