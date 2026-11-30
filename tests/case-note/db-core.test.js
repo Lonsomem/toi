@@ -229,6 +229,10 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   const comp2 = c.people.find(p => p.id === comp.id), acc2 = c.people.find(p => p.id === acc.id);
   ok(val(comp2, '이름') === '홍길동' && val(comp2, '주소') === '부산' && comp2.role === 'complainant', 'S7b 연락처 일치 → 분류 달라도 기존 고소인에 합침(이름 유지, 빈 칸만)');
   ok(val(acc2, '연락처') === '010-9999-9999' && acc2.role === 'accused', 'S7b 주민번호 일치 → 기존 피고소인에 합침');
+  const p1 = c.people.find(p => p.role === 'complainant');
+  ok(D.isSamePerson(p1, t, { 연락처: '010.1234.5678' }, true) && D.isSamePerson(p1, t, { 연락처: '(010) 1234 5678' }, true)
+     && D.isSamePerson(p1, t, { 연락처: '+82 10-1234-5678' }, true) && !D.isSamePerson(p1, t, { 연락처: '010-1234-567*' }, true), 'S7b 번호는 숫자만 비교(하이픈·점·괄호·공백·+82 무시, 가린 번호는 비교 안 함)');
+  ok(D.isSamePerson(acc2, t, { 주민번호: '800101 1000000' }, true) && D.isSamePerson(acc2, t, { 주민번호: '8001011000000' }, true), 'S7b 주민번호 가운데 - 없어도 같은 사람');
   ok(!t.customRoles.some(x => x.label === '피의자'), 'S7b 합쳐진 사람 때문에 새 분류를 만들지 않음');
   const vic = t.customRoles.find(x => x.label === '피해자');
   ok(vic && c.people.filter(p => p.role === vic.id).length === 1, 'S7b 쌍방(같은 사람 두 번)은 한 명에 합치고, 이름만 같은 사람은 따로');

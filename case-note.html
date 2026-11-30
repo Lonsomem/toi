@@ -3017,10 +3017,12 @@
                 return !person.extraFields.some(f => str(f.value).trim());
             }
 
-            /** 번호 비교용: 하이픈·공백 제거. '*' 로 가려졌거나 비었으면 '' (= 비교에 안 씀) */
+            /** 번호 비교용: 숫자만 남김(하이픈·공백·점·괄호 등 제거, '+82 10-…' → '010…'). '*' 로 가려졌거나 숫자가 없으면 '' (= 비교에 안 씀) */
             function comparableNumber(v) {
-                const s = str(v).replace(/[\s\-]/g, '');
-                return (!s || s.indexOf('*') !== -1) ? '' : s;
+                const raw = str(v).trim();
+                if (raw.indexOf('*') !== -1) return '';
+                const s = raw.replace(/\D/g, '');
+                return /^\+\s*82/.test(raw) ? '0' + s.slice(2).replace(/^0/, '') : s;
             }
 
             /** 같은 분류 안에서 같은 사람인지 (2026-11-29 사용자 결정, 동명이인 대비):
