@@ -57,7 +57,7 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
   "cases": [ { id, caseNumber, status, title, overview, reference, remarks, updatedAt, checklist, forms, customValues,
                charge?, crimeFact?, (체크리스트 항목의 todayDate/todayOrder 선택) } ] }
 ```
-- 내보내기 `exportPureJson(scope)`: `'all'` 전체, `'template'` 서식·템플릿만(`cases: []`, 동료 공유용). BOM(`﻿`) 포함 저장.
+- 내보내기 `exportPureJson(scope)`: `'all'` 전체, `'template'` 서식·템플릿만(`cases: []`, 동료 공유용), **`'globalForms'` 공통 서식 보관함만**(2026-11-30, 16절 — `template` 에 `globalForms` 하나, `cases` 키 없음, 선택 속성 `scope: 'globalForms'`). BOM(`﻿`) 포함 저장.
 - 불러오기 `importPureJson(event)`: 모달의 라디오 `importMode`.
   - **병합(기본)**: 사건은 `id` 같으면 건너뜀. 템플릿은 체크리스트 문구/서식·보관함(id 또는 제목+내용 동일)/커스텀항목(id) 중복 건너뜀.
   - **덮어쓰기**: 확인 모달 후 교체. 파일에 `globalForms` 가 없으면 현재 보관함 유지.
@@ -77,9 +77,11 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
 - 카드: 상태색 상단 띠(`status-*-card`), 죄명 칩(`.charge-chip`), 범죄사실 2줄(없으면 개요), 도넛 진행률, 미완료 2개(오늘 지정 우선, `오늘` 배지, ☆), 빠른 할 일 추가.
 ### VIEW 2 (상세, 3열 벤토)
 - 히어로: 목록 버튼, 도넛, 사건번호/**죄명 입력(`#detailCharge`)**/상태/제목, 5단계 파이프라인(`renderHeroGraphicMetrics`).
-- 1열: **범죄사실(`#detailCrimeFact`)** / 사건개요 / 참고사항 / 비고(각 📋 복사 `copyFieldText`).
-- 2열: 체크보드(`renderDetailChecklist`: 체크 시 완료일 MM/DD, ▲▼ 이동, ☆ 오늘 지정, 기본 템플릿 동기화 `syncTemplateChecklistToCase`).
-- 3열: 서식 퀵 런처(`renderDetailForms`, 모달 편집 `openFormEditorModal`) + 📚공통서식함 버튼 + 공통 템플릿 커스텀 항목 탭(`renderDetailCustomFields`).
+- **(2026-11-30 배치 변경, 16절)**
+- 1열: 사건 일정(캘린더) / **메모(`#detailRemarks` = 데이터 `remarks`, 서식 변수 `{{비고}}`)**.
+- 2열: 체크보드(`renderDetailChecklist`: 체크 시 완료일 MM/DD, ▲▼ 이동, ☆ 오늘 지정, 기본 템플릿 동기화 `syncTemplateChecklistToCase`; 항목이 많으면 목록만 스크롤) / **범죄사실(`#detailCrimeFact`)**.
+- 3열: 참고사항 / 사건관계인.
+- 서식 퀵 런처는 카드가 아니라 히어로의 **[📝 서식·양식 N]** 버튼 → 팝업 `#caseFormsModal`(`openCaseFormsModal`; 안의 `#boilerplateTabs` 는 `renderDetailForms`, 타일 → `openFormEditorModal`, ⚙️ 기본양식 설정·📚 공통서식함·+ 서식 추가 그대로).
 ### 모달
 - `#globalFormsModal` 📚 공통 서식 보관함: `openGlobalFormsModal`, 좌측 목록/검색, 우측 편집기. 원문 복사 / 현재 사건 변수 치환 복사(`copyActiveGlobalForm`) / 사건 필드 삽입(`insertGlobalFormToCaseField`: crimeFact·overview·reference) / 현재 사건 서식함에 복제(`cloneGlobalFormToCurrentCase`). 한글(HWP)에서 복사한 문구 붙여넣기용. 기본 템플릿 복원(`resetDefaultTemplate`)·JSON 덮어쓰기 해도 보관함 보존.
 - `#templateModal` ⚙ 기본 템플릿 설정(체크리스트/서식/공통항목).
@@ -108,7 +110,7 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
    - 사건개요 칸은 상세 화면에 입력칸이 없어서(캘린더로 대체) 사건개요(`dclrEncn`)는 참고사항으로 보냄.
    - **화면**: 파일을 읽으면 기본/기억한 매핑으로 미리 선택(`DBCore.externalMappingFor`), 자동 매핑된 키만 보이고 나머지는 "N개 숨김 [모두 보기]". 사건번호 키를 못 찾으면 예전처럼 값 있는 키를 다 보여줌. 기본/기억한 키 중 파일에 없는 키는 안내 문구로만 표시하고 건너뜀.
    - **기억**: 가져오기 실행 시 `DBCore.rememberExternalMapping` — 기본 매핑과 다른 것만 `template.importMapping`(기본으로 되돌리면 지움), 사람 키 매핑은 `template.importPeopleMap` 에 통째로. 다음 파일에서 기억 → 기본 → 사용 안 함 순으로 적용. 둘 다 선택 속성(기본 `{}`).
-   - 이미 있는 사건은 기존 규칙대로 **빈 칸만** 채움(제목에 값이 있으면 제목 유지).
+   - 이미 있는 사건은 기존 규칙대로 **빈 칸만** 채움(제목에 값이 있으면 제목 유지). → **(2026-11-30 변경, 16절) 제목은 불러온 제목으로 바꿈.**
    - 테스트: `db-core.test.js` S8, `entry-points.test.js` E(기본 매핑 자동 선택·숨김·제목 조합·기억). **검증 안 됨**: 사용자의 실제 파일(키 이름은 사용자가 말해준 대로).
 8. **매핑 정정 + 사람 키 기본 매핑** (2026-11-27, 사용자 확인):
    - 실제 의미는 `caseRltnEncn` = **범죄사실**, `dclrEncn` = **사건개요**(7의 설명은 반대였음). 사건개요 칸은 화면에 없으므로 `dclrEncn` 은 **참고사항 맨 앞**(→ 빈 줄 → `caseMemoCn`). `EXTERNAL_DEFAULT_MAPPING` 순서도 그에 맞춤.
@@ -291,6 +293,16 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
 - **하위 분류 합치기 삭제**: `classifyPersonLabel` 은 분류 **이름**과 같을 때만(진정인·고발인·피진정인 → 각자 새 분류). ADR-0002 결정 2 수정.
 - 테스트: `db-core.test.js` S7(분류)·S10(치환), `entry-points.test.js` E(빈 분류 숨김·변수 넣기 삽입·치환).
 
+## 16. 사건 상세 배치 변경 + 서식 팝업 + 제목 덮어쓰기 + 공통 서식만 백업 (2026-11-30)
+사용자 요청("대대적인 시스템 수정") 5가지:
+1. **서식 및 양식 퀵 런처 → 팝업**: 상세 화면의 목록 카드를 없애고 히어로 버튼 **[📝 서식·양식 N]**(N = 이 사건 서식 수, `#caseFormsCount`)으로. 누르면 `#caseFormsModal` 에 기존 런처(타일·즉시복사·열기/편집·기본양식 설정·공통서식함·서식 추가)가 그대로 뜸. 다른 창이 그 위에 열리도록 모달 DOM 순서를 맨 앞에 둠. Esc 는 위에 뜬 창(서식 편집·공통서식함·템플릿·확인)부터 닫고, 위에 아무것도 없을 때만 서식 팝업을 닫음.
+2. **배치**: 3열 = 참고사항(런처 자리) + 사건관계인. 2열 = 진행사항 체크보드(목록 `#detailChecklistContainer` 는 원래 `overflow-y:auto` — 카드 높이를 줄여 항목이 많으면 스크롤) + 그 아래 **범죄사실**.
+3. 1열 = **사건 일정**(범죄사실 자리) + 그 아래 **메모**. 메모는 새 속성 없이 기존 `remarks`(비고, 화면에 안 보이던 칸)를 씀 → 스키마·공유 JSON 변화 없음, 서식 변수는 계속 `{{비고}}`, 외부 목록 매핑 이름은 "메모 (비고)", 요약 복사 제목은 "■ 메모". (구현 중 판단: 같은 뜻의 칸을 둘 두지 않으려고)
+4. **외부 목록 제목**: 같은 사건번호가 이미 있어도 불러온 제목(`[고소] 죄명 - 피의자 / 피해자`)이 있으면 **제목을 바꿈**(`applyExternalCase` 의 유일한 덮어쓰기 예외). 불러온 제목이 비면 기존 유지. 다른 칸은 계속 빈 칸만.
+5. **공통 서식 보관함만 백업**: 📦 JSON 백업 창 [📚 공통 서식 보관함만 내보내기] + 보관함 창 [💾 보관함만 백업] → `사건관리노트_공통서식_YYYYMMDD.json` (`DBCore.toShareJson(db, {scope:'globalForms'})`). `cases` 키가 없으므로 다시 불러오면 **덮어쓰기 = 공통 서식만 교체, 병합 = 추가만**, 사건·다른 설정은 그대로. 목적: 나중에 이 파일로 별도 **사건 처리 워크플로 파일**을 만들 데이터 원천(CLAUDE.md 목표 '사건 흐름 설계').
+- 알려진 기존 문제(이번에 안 고침): '서식·템플릿만 내보내기' 파일은 `cases: []` 를 담고 있어 **덮어쓰기**로 불러오면 사건 목록이 비워짐.
+- 테스트: `db-core.test.js` S7d(제목 덮어쓰기·공통 서식만 내보내기/덮어쓰기/병합). 화면 배치·팝업·Esc·체크보드 스크롤은 headless Chromium 에서 수동 확인(저장소 테스트 없음).
+
 ## 6. 수정 시 체크리스트
 1. 새 동적 컨테이너 → `dynamicContainerIds`.
 2. 데이터 변경 끝에 `onStateChanged()`; 목록 갱신이 필요하면 `renderCaseList()`, 상세면 `renderCaseDetail()`/`renderDetailChecklist()`.
@@ -299,6 +311,7 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
 5. 검증 시 기억: 샘플 데이터는 첫 로드 때 `getInitialSampleCases()` 로 생성. 저장소의 `case-note.html` 은 `#embedded-db-b64` 가 비어 있음(사용자가 쓰던 저장본은 데이터가 들어 있음).
 
 ## 7. 이력(요약)
+- (2026-11-30, 3차) 상세 배치 변경(1열 일정+메모, 2열 체크보드+범죄사실, 3열 참고사항+관계인), 서식 퀵 런처 → [📝 서식·양식] 팝업, 외부 목록 제목은 불러온 값으로 교체, 공통 서식 보관함만 JSON 백업(16절).
 - (2026-11-30, 2차) 외부 목록: 분류가 달라도 주민번호·연락처가 같으면 기존 관계인에 합침(기존 분류·값 유지, 빈 칸만; 이름만 같으면 따로)(8절 11).
 - (2026-11-29, 2차) 서식 변수: 분류 전체 `{{피의자.이름}}`·`{{피의자.수}}`, 반복 블록 `{{#피의자}}…{{/피의자}}`, `|기본값`, 🔖 변수 넣기 버튼. 빈 분류 숨김, 하위 분류(진정인→고소인) 합치기 삭제(15절).
 - (2026-11-29) 외부 목록: 관계인 분류를 구분값 기준으로 자동 생성(사용자 분류 `customRoles`, ADR-0002), 같은 사람 판정 주민번호→연락처→이름, 템플릿 설정에 키 설정(`importKeys`) 화면, 예전 사람 키 매핑·대응표 초기화, 예시 파일 `samples/external-import-sample.json`(8절 9).

@@ -257,6 +257,26 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(!t.personRoleFields.complainant.some(f => f.name === '주민번호' || f.name === '연락처') && comps.every(p => !p.extraFields.length), 'S7c 같은 뜻의 칸이 있으면 새 칸을 만들지 않음');
 }
 
+// ---- S7d: 기존 사건 제목은 불러온 제목으로 바꿈(다른 칸은 빈 칸만) / 공통 서식 보관함만 내보내기·불러오기 (2026-11-30)
+{
+  const tpl = D.normalizeTemplate({});
+  const base = D.applyExternalCase(tpl, null, { fields: { caseNumber: '2026-44444', title: '손으로 쓴 제목', crimeFact: '기존 범죄사실' }, people: [] }, { now: NOW }).case;
+  const r = D.applyExternalCase(tpl, base, { fields: { caseNumber: '2026-44444', title: '[고소] 사기 - 홍길동 / 김철수', crimeFact: '새 범죄사실' }, people: [] }, { now: NOW });
+  ok(r.case.title === '[고소] 사기 - 홍길동 / 김철수' && r.case.crimeFact === '기존 범죄사실' && r.filledFields === 1, 'S7d 제목만 불러온 값으로 바꿈(범죄사실은 유지)');
+  const r2 = D.applyExternalCase(tpl, r.case, { fields: { caseNumber: '2026-44444', title: '' }, people: [] }, { now: NOW });
+  ok(r2.case.title === '[고소] 사기 - 홍길동 / 김철수' && r2.filledFields === 0, 'S7d 불러온 제목이 비면 기존 제목 유지, 같은 제목이면 변경 없음');
+
+  const db = D.normalizeDB({ template: tpl, cases: [base] }, { now: NOW });
+  db.template.globalForms = [{ id: 'g1', title: '출석요구', content: '{{사건번호}} 출석' }];
+  const out = D.toShareJson(db, { scope: 'globalForms', exportedAt: NOW });
+  ok(out.version === 1 && same(Object.keys(out.template), ['globalForms']) && out.template.globalForms[0].title === '출석요구' && !('cases' in out), 'S7d 공통 서식만 내보내기(template.globalForms 하나, cases 없음)');
+  const db2 = clone(db); db2.template.globalForms = [{ id: 'g2', title: '다른 서식', content: 'x' }]; db2.template.checklist = ['유지될 항목'];
+  const rep = D.applyShareJson(db2, clone(out), 'replace', { now: NOW }).db;
+  ok(rep.cases.length === 1 && same(rep.template.globalForms.map(g => g.id), ['g1']) && same(rep.template.checklist, ['유지될 항목']), 'S7d 덮어쓰기로 불러오면 공통 서식만 교체(사건·다른 설정 유지)');
+  const mer = D.applyShareJson(db2, clone(out), 'merge', { now: NOW }).db;
+  ok(mer.cases.length === 1 && same(mer.template.globalForms.map(g => g.id), ['g2', 'g1']), 'S7d 병합으로 불러오면 공통 서식 추가만');
+}
+
 // ---- S8: 외부 목록 키 설정(importKeys) — 처음 값·매핑·제목 조합('불상')·참고사항 이어붙이기·창에서 바꾼 매핑 반영 (8절 9)
 {
   const tpl = D.normalizeTemplate({});

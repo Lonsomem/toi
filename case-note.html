@@ -2133,6 +2133,9 @@
 
                 <!-- 우측 퀵 액션 아이콘 버튼군 -->
                 <div class="hero-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" style="color: var(--purple); border-color: #ddd6fe; background: var(--purple-bg);" onclick="app.openCaseFormsModal()" title="이 사건의 서식·양식 목록(원클릭 복사 / 편집)">
+                        📝 서식·양식 <b id="caseFormsCount"></b>
+                    </button>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="app.applyVariablesToAllForms()" title="서식 내 {{사건번호}}, {{제목}} 등을 현재 사건 정보로 일괄 치환">
                         ⚡ 변수치환
                     </button>
@@ -2151,50 +2154,10 @@
             <!-- 메인 3열 벤토(Bento) 그리드: 한 화면에 모든 사건 정보 현출 -->
             <div class="bento-dashboard">
 
-                <!-- [1열] 사건개요 및 피해 현황 + 참고사항 + 비고 -->
+                <!-- [1열] 사건 일정 + 메모(remarks) (2026-11-30 배치 변경) -->
                 <div class="bento-col">
-                    <!-- 범죄사실 카드 -->
-                    <div class="bento-card" style="flex: 1.2;">
-                        <div class="widget-header">
-                            <div class="widget-title">
-                                <div class="widget-icon-box" style="background: #ffe4e6; color: #be123c;">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14">
-                                        <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
-                                        <path d="M2 17l10 5 10-5"></path>
-                                        <path d="M2 12l10 5 10-5"></path>
-                                    </svg>
-                                </div>
-                                범죄사실
-                            </div>
-                            <div style="display:flex; gap:0.25rem;">
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.quickInsertChargeFact()" title="현재 사건의 죄명과 일치하는 예문을 찾아 범죄사실란에 불러옵니다.">📖 예문 불러오기</button>
-                                <button type="button" class="btn btn-ghost btn-sm" onclick="app.copyFieldText('crimeFact', '범죄사실')">📋 복사</button>
-                            </div>
-                        </div>
-                        <textarea id="detailCrimeFact" class="widget-textarea" placeholder="범죄사실(죄명에 해당하는 구성요건 사실)을 기록하세요." oninput="app.updateCurrentCaseField('crimeFact', this.value); app.renderCrimeFactMissingBar();"></textarea>
-                        <div id="crimeFactMissingBar" class="missing-bar" title="항목을 누르면 범죄사실란에서 해당 위치를 차례로 선택합니다."></div>
-                    </div>
-
-                    <!-- 참고사항 카드 -->
-                    <div class="bento-card" style="flex: 1;">
-                        <div class="widget-header">
-                            <div class="widget-title">
-                                <div class="widget-icon-box" style="background: #e0f2fe; color: #0284c7;">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14">
-                                        <circle cx="12" cy="12" r="10"></circle>
-                                        <line x1="12" y1="16" x2="12" y2="12"></line>
-                                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-                                    </svg>
-                                </div>
-                                참고사항 (연락처 · 계좌 · 핵심 쟁점)
-                            </div>
-                            <button type="button" class="btn btn-ghost btn-sm" onclick="app.copyFieldText('reference', '참고사항')">📋 복사</button>
-                        </div>
-                        <textarea id="detailReference" class="widget-textarea" placeholder="고소인/피의자 연락처, 범행 이용 계좌번호, 출석 일정, 증거 목록 등" oninput="app.updateCurrentCaseField('reference', this.value)"></textarea>
-                    </div>
-
                     <!-- 사건 일정(캘린더) 카드 -->
-                    <div class="bento-card" style="flex: 1.8;">
+                    <div class="bento-card" style="flex: 1.6;">
                         <div class="widget-header">
                             <div class="widget-title">
                                 <div class="widget-icon-box" style="background: var(--warning-bg); color: #d97706;">
@@ -2215,11 +2178,27 @@
                         </div>
                         <div id="caseCalendarContainer" style="flex:1; min-height:0; overflow-y:auto; padding: 0.3rem 0.2rem;"></div>
                     </div>
+                    <!-- 메모 카드 (데이터 = remarks, 서식 변수 {{비고}}) -->
+                    <div class="bento-card" style="flex: 1;">
+                        <div class="widget-header">
+                            <div class="widget-title">
+                                <div class="widget-icon-box" style="background: #fef9c3; color: #a16207;">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14">
+                                        <path d="M12 20h9"></path>
+                                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+                                    </svg>
+                                </div>
+                                메모
+                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="app.copyFieldText('remarks', '메모')">📋 복사</button>
+                        </div>
+                        <textarea id="detailRemarks" class="widget-textarea" placeholder="자유 메모" oninput="app.updateCurrentCaseField('remarks', this.value)"></textarea>
+                    </div>
                 </div>
 
-                <!-- [2열] 그래픽 수사 진행사항 스텝 보드 (체크박스 타일 리스트) -->
+                <!-- [2열] 진행사항 체크보드(스크롤) + 범죄사실 -->
                 <div class="bento-col">
-                    <div class="bento-card" style="flex: 1;">
+                    <div class="bento-card" style="flex: 1.2;">
                         <div class="widget-header">
                             <div class="widget-title">
                                 <div class="widget-icon-box" style="background: var(--success-bg); color: var(--success);">
@@ -2242,30 +2221,48 @@
 
                         <div id="detailChecklistContainer" class="graphic-checklist-grid"></div>
                     </div>
+                    <!-- 범죄사실 카드 -->
+                    <div class="bento-card" style="flex: 1;">
+                        <div class="widget-header">
+                            <div class="widget-title">
+                                <div class="widget-icon-box" style="background: #ffe4e6; color: #be123c;">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14">
+                                        <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+                                        <path d="M2 17l10 5 10-5"></path>
+                                        <path d="M2 12l10 5 10-5"></path>
+                                    </svg>
+                                </div>
+                                범죄사실
+                            </div>
+                            <div style="display:flex; gap:0.25rem;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.quickInsertChargeFact()" title="현재 사건의 죄명과 일치하는 예문을 찾아 범죄사실란에 불러옵니다.">📖 예문 불러오기</button>
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="app.copyFieldText('crimeFact', '범죄사실')">📋 복사</button>
+                            </div>
+                        </div>
+                        <textarea id="detailCrimeFact" class="widget-textarea" placeholder="범죄사실(죄명에 해당하는 구성요건 사실)을 기록하세요." oninput="app.updateCurrentCaseField('crimeFact', this.value); app.renderCrimeFactMissingBar();"></textarea>
+                        <div id="crimeFactMissingBar" class="missing-bar" title="항목을 누르면 범죄사실란에서 해당 위치를 차례로 선택합니다."></div>
+                    </div>
+
                 </div>
 
-                <!-- [3열] 서식 및 양식 퀵 런처 (아이콘 카드) + 마스터 템플릿 공통 항목 위젯 -->
+                <!-- [3열] 참고사항 + 사건관계인 (서식 퀵 런처는 팝업으로 이동, #caseFormsModal) -->
                 <div class="bento-col">
-                    <!-- 서식 및 양식 그래픽 퀵 런처 -->
+                    <!-- 참고사항 카드 -->
                     <div class="bento-card" style="flex: 1.5;">
                         <div class="widget-header">
                             <div class="widget-title">
-                                <div class="widget-icon-box" style="background: var(--purple-bg); color: var(--purple);">
+                                <div class="widget-icon-box" style="background: #e0f2fe; color: #0284c7;">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14">
-                                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                                        <line x1="3" y1="9" x2="21" y2="9"></line>
-                                        <line x1="9" y1="21" x2="9" y2="9"></line>
+                                        <circle cx="12" cy="12" r="10"></circle>
+                                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
                                     </svg>
                                 </div>
-                                서식 및 양식 퀵 런처 (원클릭 복사 / 편집)
+                                참고사항 (연락처 · 계좌 · 핵심 쟁점)
                             </div>
-                            <div style="display:flex; gap:0.25rem;">
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.openTemplateModal()" title="새 사건을 열었을 때 이 퀵 런처에 자동으로 뜨는 기본 서식 목록을 설정합니다">⚙️ 기본양식 설정</button>
-                                <button type="button" class="btn btn-secondary btn-sm" style="color: var(--purple); border-color: #ddd6fe; background: var(--purple-bg);" onclick="app.openGlobalFormsModal()" title="공통 서식 보관함 열기">📚 공통서식함</button>
-                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.addCaseFormTab()">+ 서식 추가</button>
-                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="app.copyFieldText('reference', '참고사항')">📋 복사</button>
                         </div>
-                        <div id="boilerplateTabs" class="form-launcher-grid"></div>
+                        <textarea id="detailReference" class="widget-textarea" placeholder="고소인/피의자 연락처, 범행 이용 계좌번호, 출석 일정, 증거 목록 등" oninput="app.updateCurrentCaseField('reference', this.value)"></textarea>
                     </div>
 
                     <!-- 사건관계인 (고소인/피고소인/참고인별 치환 변수 {{식별자.필드명}}) -->
@@ -2292,6 +2289,26 @@
         </section>
 
     </main>
+
+    <!-- ==========================================================================
+         MODAL 0-0: 서식 및 양식 퀵 런처 (사건 상세 [📝 서식·양식] 버튼, 2026-11-30 카드 → 팝업)
+         ========================================================================== -->
+    <div id="caseFormsModal" class="modal-backdrop">
+        <div class="modal-dialog" style="max-width: 820px;">
+            <div class="modal-header">
+                <h2>📝 서식 및 양식 퀵 런처 <span style="font-size:0.78rem; font-weight:600; color:var(--text-muted);">(원클릭 복사 / 편집)</span></h2>
+                <button type="button" class="btn btn-ghost" onclick="app.closeCaseFormsModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div style="display:flex; gap:0.25rem;">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.openTemplateModal()" title="새 사건을 열었을 때 이 퀵 런처에 자동으로 뜨는 기본 서식 목록을 설정합니다">⚙️ 기본양식 설정</button>
+                                <button type="button" class="btn btn-secondary btn-sm" style="color: var(--purple); border-color: #ddd6fe; background: var(--purple-bg);" onclick="app.openGlobalFormsModal()" title="공통 서식 보관함 열기">📚 공통서식함</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="app.addCaseFormTab()">+ 서식 추가</button>
+                            </div>
+                <div id="boilerplateTabs" class="form-launcher-grid" style="margin-top: 0.6rem; max-height: 60vh; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
 
     <!-- ==========================================================================
          MODAL 0: 서식 상세 편집 모달 (서식 타일 클릭 시 팝업)
@@ -2335,7 +2352,10 @@
                     <h2>📚 공통 서식 보관함 (한글 HWP 서식 복붙 · 상용구 창고)</h2>
                     <span id="globalFormsCountBadge" style="font-size:0.74rem; font-weight:800; background:var(--purple-bg); color:var(--purple); padding:0.15rem 0.55rem; border-radius:999px;">0건</span>
                 </div>
-                <button type="button" class="btn btn-ghost" onclick="app.closeGlobalFormsModal()">✕</button>
+                <div style="display:flex; gap:0.3rem; align-items:center;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="app.exportPureJson('globalForms')" title="공통 서식 보관함의 서식만 JSON 파일로 백업합니다(📦 JSON 백업 창에서 다시 불러올 수 있음).">💾 보관함만 백업</button>
+                    <button type="button" class="btn btn-ghost" onclick="app.closeGlobalFormsModal()">✕</button>
+                </div>
             </div>
             <div class="modal-body" style="display: grid; grid-template-columns: 300px 1fr; gap: 1rem; padding: 1rem; overflow: hidden;">
                 <!-- 좌측: 공통 서식 목록 및 검색/추가 -->
@@ -2538,6 +2558,9 @@
                     </div>
                     <button type="button" class="btn btn-secondary" onclick="app.exportPureJson('template')">
                         📤 서식·템플릿만 내보내기 (동료 공유용, 사건 제외)
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="app.exportPureJson('globalForms')" title="공통 서식 보관함의 서식만 JSON으로 저장합니다. 다시 불러오면 공통 서식만 병합/교체되고 사건·다른 설정은 그대로입니다.">
+                        📚 공통 서식 보관함만 내보내기
                     </button>
                     <div style="border-top: 1px solid var(--border-color, #ddd); margin: 0.3rem 0;"></div>
                     <div style="font-size: 0.8rem; color: var(--text-secondary);">
@@ -3059,6 +3082,7 @@
             }
 
             /** 외부 목록 한 건을 사건에 반영. existing 이 없으면 새 사건(makeCase), 있으면 **비어 있는 칸만** 채움(기존 값 유지).
+             *  단 **제목**은 불러온 값이 있으면 그 값으로 바꿈(2026-11-30 사용자 요청).
              *  incoming = { fields: {caseNumber, title, charge, ..., caseFields: {필드명: 값}},
              *               people: [{ label(원래 구분값), values: {이름, 연락처, ...} }] }
              *  opts.fieldNames = 가져오기에서 매핑한 사람 필드 이름들(새 분류의 기본 필드)
@@ -3087,6 +3111,8 @@
                         if (k === 'caseNumber') return;
                         const v = str(fields[k]);
                         if (!v.trim()) return;
+                        // 제목은 예외: 불러온 제목([고소] 죄명 - 피의자 / 피해자)으로 바꿈 (2026-11-30 사용자 요청)
+                        if (k === 'title') { if (c.title !== v) { c.title = v; filledFields++; } return; }
                         if (typeof c[k] === 'string' && c[k].trim()) return;   // 이미 작성된 칸은 건너뜀
                         if (c[k] !== undefined && typeof c[k] !== 'string') return;
                         c[k] = v; filledFields++;
@@ -3391,9 +3417,13 @@
 
             /* ---------------- 공유 JSON (version 1) — docs/case-note.md 3절, 형식 변경 금지 ---------------- */
 
-            /** 내보내기: scope 'template' = 템플릿만(cases:[]), 'all' = caseIds 로 고른 사건(없으면 전체) */
+            /** 내보내기: scope 'template' = 템플릿만(cases:[]), 'all' = caseIds 로 고른 사건(없으면 전체),
+             *  'globalForms' = 공통 서식 보관함만(template 에 globalForms 하나, cases 키 없음 → 불러올 때 사건·다른 설정은 그대로, 2026-11-30) */
             function toShareJson(db, opts) {
                 opts = opts || {};
+                if (opts.scope === 'globalForms') {
+                    return clone({ version: 1, exportedAt: opts.exportedAt || formatNow(), scope: 'globalForms', template: { globalForms: db.template.globalForms } });
+                }
                 let cases = [];
                 if (opts.scope !== 'template') {
                     cases = Array.isArray(opts.caseIds) ? db.cases.filter(c => opts.caseIds.includes(c.id)) : db.cases;
@@ -3585,6 +3615,10 @@
                         e.preventDefault();
                         this.saveOrConnectHtmlFile();
                     } else if (e.key === 'Escape') {
+                        // 서식 팝업 위에 다른 창이 떠 있으면 그 창만 닫힘(서식 팝업은 유지)
+                        const above = ['formEditorModal', 'globalFormsModal', 'templateModal', 'confirmModal']
+                            .some(id => { const m = document.getElementById(id); return m && m.classList.contains('open'); });
+                        if (!above) this.closeCaseFormsModal();
                         this.closeFormEditorModal();
                         this.closeConfirmModal();
                         this.closeTemplateModal();
@@ -3821,6 +3855,7 @@
                     'paginationBar',
                     'detailChecklistContainer',
                     'boilerplateTabs',
+                    'caseFormsCount',
                     'heroPipelineStepper',
                     'tplChecklistList',
                     'tplFormsList',
@@ -5163,6 +5198,7 @@
                 document.getElementById('detailCrimeFact').value = current.crimeFact || '';
                 this.renderCrimeFactMissingBar();
                 document.getElementById('detailReference').value = current.reference || '';
+                document.getElementById('detailRemarks').value = current.remarks || '';
                 document.getElementById('detailUpdatedAt').textContent = current.updatedAt || '';
                 this.caseCalendarSelectedDate = null;
                 this.renderCaseCalendar();
@@ -5418,6 +5454,8 @@
                     this.activeFormIndex = Math.max(0, current.forms.length - 1);
                 }
 
+                const countEl = document.getElementById('caseFormsCount');
+                if (countEl) countEl.textContent = current.forms.length ? String(current.forms.length) : '';
                 const launcher = document.getElementById('boilerplateTabs');
                 const icons = ['⚖️', '📝', '🏛️', '📊', '📌', '🗂️'];
 
@@ -5444,6 +5482,17 @@
                         </div>
                     `;
                 }).join('');
+            },
+
+            /** 서식 및 양식 퀵 런처 팝업 (사건 상세 [📝 서식·양식], 2026-11-30 카드 → 팝업) */
+            openCaseFormsModal() {
+                if (!this.getCurrentCase()) return;
+                this.renderDetailForms();
+                document.getElementById('caseFormsModal').classList.add('open');
+            },
+
+            closeCaseFormsModal() {
+                document.getElementById('caseFormsModal').classList.remove('open');
             },
 
             openFormEditorModal(idx) {
@@ -6067,7 +6116,7 @@
 
                 this.onStateChanged();
                 this.renderCaseDetail();
-                const labelMap = { overview: '사건개요', crimeFact: '범죄사실', reference: '참고사항', remarks: '비고' };
+                const labelMap = { overview: '사건개요', crimeFact: '범죄사실', reference: '참고사항', remarks: '메모' };
                 this.showToast(`현재 사건의 [${labelMap[fieldKey] || fieldKey}]란에 서식이 삽입되었습니다.`);
             },
 
@@ -6438,7 +6487,7 @@
                     `■ 참고사항`,
                     `${c.reference || '(미입력)'}`,
                     ``,
-                    `■ 비고`,
+                    `■ 메모`,
                     `${c.remarks || '(미입력)'}`,
                     customLines ? `\n${customLines}` : ''
                 ].join('\n');
@@ -6582,7 +6631,7 @@
                 const caseOpts = [
                     ['caseNumber', '사건번호'], ['createdAt', '접수일자'], ['titleClue', '제목 조각 ① 접수단서'], ['titleSuspect', '제목 조각 ② 피의자'],
                     ['titleVictim', '제목 조각 ③ 피해자'], ['title', '제목 (값 그대로)'], ['charge', '죄명'], ['crimeFact', '범죄사실'], ['status', '상태'],
-                    ['reference', '참고사항'], ['overview', '사건개요 (화면에 안 보임)'], ['remarks', '비고 (화면에 안 보임)'], ['people', '👥 사건관계인 목록']
+                    ['reference', '참고사항'], ['overview', '사건개요 (화면에 안 보임)'], ['remarks', '메모 (비고)'], ['people', '👥 사건관계인 목록']
                 ];
                 const caseFieldNames = this.eiCaseFieldNames();
                 const inputStyle = 'font-family: Consolas, monospace; font-size: 0.78rem;';
@@ -7061,7 +7110,7 @@
                     ['status', '상태'],
                     ['overview', '사건개요'],
                     ['reference', '참고사항 (피의자·피해자·접수단서 등)'],
-                    ['remarks', '비고']
+                    ['remarks', '메모 (비고)']
                 ].concat(this.eiCaseFieldNames().map((n) => ['case:' + n, '사건공통: ' + n]));
                 const listOptions = [['skip', '사용 안 함'], ['people', '👥 사건관계인 목록']];
                 const allKeys = ei.keys;
@@ -7283,12 +7332,14 @@
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = (scope === 'template' ? '사건관리노트_템플릿_' : '사건관리노트_백업_') + this.getCompactDate() + '.json';
+                const prefix = { template: '사건관리노트_템플릿_', globalForms: '사건관리노트_공통서식_' }[scope] || '사건관리노트_백업_';
+                a.download = prefix + this.getCompactDate() + '.json';
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                this.showToast(scope === 'template' ? '템플릿 JSON이 내보내졌습니다.' : 'JSON 백업 파일이 다운로드되었습니다.');
+                this.showToast(scope === 'template' ? '템플릿 JSON이 내보내졌습니다.'
+                    : scope === 'globalForms' ? `공통 서식 ${this.template.globalForms.length}건을 JSON으로 내보냈습니다.` : 'JSON 백업 파일이 다운로드되었습니다.');
             },
 
             importPureJson(event) {
