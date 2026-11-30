@@ -2829,6 +2829,12 @@
                     });
                     peopleKeys = Object.keys(EXTERNAL_DEFAULT_PEOPLE_MAP).map(k => ({ key: k, field: EXTERNAL_DEFAULT_PEOPLE_MAP[k], memo: '' }));
                 }
+                // 주소 키(2026-11-30 추가): 설정마다 한 번만 넣음 — 이후 사용자가 지우면 다시 안 넣음(addressKeysAdded)
+                if (!(src && src.addressKeysAdded)) {
+                    EXTERNAL_ADDRESS_KEYS.forEach(k => {
+                        if (!peopleKeys.some(r => isObj(r) && str(r.key).trim() === k)) peopleKeys.push({ key: k, field: '주소', memo: '' });
+                    });
+                }
                 const seen = {};
                 const clean = (list, valName, ok) => list.filter(isObj).map(r => {
                     const x = Object.assign({}, r);
@@ -2836,6 +2842,7 @@
                     return x;
                 }).filter(r => r.key && ok(r[valName]) && !seen[valName + '|' + r.key] && (seen[valName + '|' + r.key] = true));
                 return Object.assign({}, src || {}, {
+                    addressKeysAdded: true,
                     caseKeys: clean(caseKeys, 'target', v => isCaseKeyTarget(v) && v !== 'skip'),
                     peopleKeys: clean(peopleKeys, 'field', v => !!v && v !== 'skip')
                 });
@@ -2900,6 +2907,7 @@
                 ['caseNumber', 'title', 'overview', 'charge', 'crimeFact', 'reference', 'remarks'].forEach(k => {
                     if (typeof c[k] !== 'string') c[k] = str(c[k]);
                 });
+                c.caseNumber = formatCaseNumber(c.caseNumber);   // 2026-00001 → 2026-000001 (2026-11-30)
                 if (typeof c.status !== 'string') c.status = template.statusOptions[0].value;
                 if (typeof c.updatedAt !== 'string' || !c.updatedAt) c.updatedAt = now;
                 c.checklist = arr(c.checklist).filter(isObj).map(it => {
@@ -3130,6 +3138,8 @@
             ];
             /** 사람 목록(objpnInfoVo) 안의 키 기본 매핑 (2026-11-27 사용자 지정). importKeys.peopleKeys 의 처음 값 */
             const EXTERNAL_DEFAULT_PEOPLE_MAP = { trprSe: '구분', kornNm: '이름', mtelno: '연락처', enrrn: '주민번호' };
+            /** 주소 키 (2026-11-30 사용자 지정): 도로명주소·번지·호수·상세주소 → 모두 '주소' 필드, 이 순서로 한 줄로 합침(빈칸 구분, null 제외) */
+            const EXTERNAL_ADDRESS_KEYS = ['dwlRoadAddr', 'dwlRoadBun', 'dwlRoadHo', 'vtmDaddr'];
             const EXTERNAL_TARGETS = ['skip', 'caseNumber', 'createdAt', 'title', 'titleClue', 'titleSuspect', 'titleVictim',
                 'charge', 'crimeFact', 'status', 'overview', 'reference', 'remarks', 'people'];
             const EXTERNAL_FREE_TEXT = { overview: true, reference: true, remarks: true };
@@ -3231,15 +3241,46 @@
                 return fields;
             }
 
-            /** 외부 목록 사건번호: 10자리 숫자(연도4+번호6)는 'YYYY-NNNNN' 로. 예) 2026011111→2026-11111, 2027001111→2027-01111.
-             *  번호 6자리 첫 자리가 0이 아니면(예: 2026123456) 잘라내지 않고 2026-123456. 그 외 형식은 그대로(앞뒤 공백만 제거) */
-            function formatExternalCaseNumber(value) {
+            /** 사건번호 표시 형식 'YYYY-NNNNNN'(번호 6자리, 2026-11-30 사용자 결정. 예전 5자리 자르기 폐지).
+             *  10자리 숫자(2026000001) 또는 'YYYY-숫자'(2026-00001, 2026-1)는 번호를 6자리로 맞춤 → 2026-000001.
+             *  번호가 6자리보다 길면 앞 0만 떼고 6자리까지 맞춤. 그 외 형식은 그대로(앞뒤 공백만 제거) */
+            function formatCaseNumber(value) {
                 const s = String(value === undefined || value === null ? '' : value).trim();
-                const m = s.match(/^(\d{4})(\d{6})$/);
-                if (!m) return s;
-                let num = m[2].replace(/^0+/, '');
-                while (num.length < 5) num = '0' + num;
+                const m = s.match(/^(\d{4})-?(\d{1,})$/);
+                if (!m || (s.indexOf('-') === -1 && m[2].length !== 6)) return s;
+                let num = m[2].replace(/^0+/, '') || '0';
+                while (num.length < 6) num = '0' + num;
                 return m[1] + '-' + num;
+            }
+            /** 사건번호 비교용 키: 연도와 번호를 **숫자로** 비교(2026-000001 = 2026-00001 = 2026000001). 형식 밖이면 공백 제거한 글자 그대로 */
+            function caseNumberKey(value) {
+                const f = formatCaseNumber(value);
+                const m = f.match(/^(\d{4})-(\d+)$/);
+                return m ? m[1] + '-' + String(m[2].replace(/^0+/, '') || '0') : f;
+            }
+            /** 예전 이름(외부 목록 가져오기용) */
+            const formatExternalCaseNumber = formatCaseNumber;
+
+            /** 사람 한 명의 원본 값(vals: 키→값) → { label: 구분값, values: {필드명: 값} }.
+             *  같은 필드로 여러 키가 오면 키 설정(peopleKeys) 순서대로 **빈칸 하나로 이어 한 줄**(예: 주소 = 도로명+번지+호수+상세).
+             *  null·undefined·빈 값은 건너뜀. peopleSubMap: 키→필드명('구분'=분류 판단용, 'skip'=사용 안 함) */
+            function buildExternalPersonValues(peopleSubMap, vals, template) {
+                const map = peopleSubMap || {}, src = vals || {};
+                const setOrder = importKeysOf(template).peopleKeys.map(r => r.key);
+                const keys = Object.keys(map);
+                const rank = k => { const i = setOrder.indexOf(k); return i === -1 ? setOrder.length + keys.indexOf(k) : i; };
+                keys.sort((a, b) => rank(a) - rank(b));
+                const values = {};
+                let label = '';
+                keys.forEach(k => {
+                    const f = map[k], v = src[k];
+                    if (!f || f === 'skip' || v === undefined || v === null) return;
+                    const t = String(v).trim();
+                    if (!t) return;
+                    if (f === '구분') { label = t; return; }
+                    values[f] = values[f] ? values[f] + ' ' + t : t;
+                });
+                return { label: label, values: values };
             }
 
             /* ---------------- 서식 변수 치환 (순수 함수, docs/case-note.md 15절) ---------------- */
@@ -3397,7 +3438,7 @@
                 return { db: out, summary: summary };
             }
 
-            return { normalizeDB, normalizeTemplate, normalizeCase, makeCase, formatExternalCaseNumber, classifyPersonLabel, applyExternalCase,
+            return { normalizeDB, normalizeTemplate, normalizeCase, makeCase, formatExternalCaseNumber, formatCaseNumber, caseNumberKey, buildExternalPersonValues, classifyPersonLabel, applyExternalCase,
                 externalMappingFor, externalPeopleMappingFor, rememberExternalMapping, composeExternalTitle, buildExternalFields,
                 roleOrder, roleInfo, slugBase, isSamePerson, effectivePersonFields, resolveTemplateText, encodeVerified, formatNow, toShareJson, applyShareJson };
         })();
@@ -7110,7 +7151,6 @@
                     this.eiShowMsg('eiImportMsg', '"사건번호"로 매핑할 키를 1개 지정하세요.', 'warn');
                     return;
                 }
-                const roleKey = Object.keys(ei.peopleSubMap || {}).find((k) => ei.peopleSubMap[k] === '구분');
                 // 고른 매핑을 키 설정에 반영 (DBCore — 8절 9)
                 this.template = DBCore.rememberExternalMapping(this.template, mapping, ei.peopleKey ? ei.peopleSubMap : {});
                 const fieldNames = [];
@@ -7121,38 +7161,31 @@
                 const rolesBefore = this.template.customRoles.length;
 
                 const indexByNumber = {};
-                this.cases.forEach((c, i) => { if (c.caseNumber && indexByNumber[c.caseNumber] === undefined) indexByNumber[c.caseNumber] = c.id; });
+                // 사건번호는 숫자로 비교(2026-00001 = 2026-000001, DBCore.caseNumberKey)
+                this.cases.forEach((c) => { const k = DBCore.caseNumberKey(c.caseNumber); if (k && indexByNumber[k] === undefined) indexByNumber[k] = c.id; });
                 let added = 0, merged = 0, unchanged = 0, skipped = 0, peopleAdded = 0;
                 const now = this.getFormattedNow();
                 ei.rows.forEach((row) => {
                     if (!row || typeof row !== 'object') { skipped++; return; }
                     const flat = this.eiFlattenRow(row);
                     const cellVal = (k) => (flat[k] && flat[k].kind === 'value') ? flat[k].value : undefined;
-                    // 2026011111 → 2026-11111 (DBCore.formatExternalCaseNumber). 기존 사건 찾기도 바꾼 번호로
-                    const caseNumber = DBCore.formatExternalCaseNumber(cellVal(matchKey));
+                    // 2026000001 → 2026-000001 (DBCore.formatCaseNumber). 기존 사건 찾기는 숫자 비교(caseNumberKey)
+                    const caseNumber = DBCore.formatCaseNumber(cellVal(matchKey));
+                    const numberKey = DBCore.caseNumberKey(caseNumber);
                     if (!caseNumber) { skipped++; return; }
                     // 매핑된 값 → 사건 칸(제목 조합·참고사항 이어붙이기 규칙은 DBCore.buildExternalFields) → DBCore.applyExternalCase (ADR-0001)
                     const fields = Object.assign(DBCore.buildExternalFields(mapping, cellVal, this.template), { caseNumber: caseNumber });
                     const people = [];
-                    this.eiPeopleOf(row).forEach((vals) => {
-                        const w = roleKey ? String(vals[roleKey] === undefined || vals[roleKey] === null ? '' : vals[roleKey]).trim() : '';
-                        const values = {};
-                        Object.keys(ei.peopleSubMap).forEach((sk) => {
-                            const f = ei.peopleSubMap[sk];
-                            if (!f || f === 'skip' || f === '구분') return;
-                            const v = vals[sk];
-                            if (v !== undefined && v !== null && String(v) !== '') values[f] = String(v);
-                        });
-                        people.push({ label: w, values: values });
-                    });
-                    const existingId = indexByNumber[caseNumber];
+                    // 같은 필드로 가는 여러 키(주소 = 도로명+번지+호수+상세)는 한 줄로 합침, null 제외 (DBCore.buildExternalPersonValues)
+                    this.eiPeopleOf(row).forEach((vals) => people.push(DBCore.buildExternalPersonValues(ei.peopleSubMap, vals, this.template)));
+                    const existingId = indexByNumber[numberKey];
                     const idx = existingId ? this.cases.findIndex((c) => c.id === existingId) : -1;
                     const res = DBCore.applyExternalCase(this.template, idx >= 0 ? this.cases[idx] : null, { fields: fields, people: people }, { now: now, fieldNames: fieldNames });
                     if (res.templateChanged) this.template = res.template;   // 새 분류·새 필드 (ADR-0002)
                     peopleAdded += res.addedPeople;
                     if (res.isNew) {
                         this.cases.unshift(res.case);
-                        indexByNumber[caseNumber] = res.case.id;
+                        indexByNumber[numberKey] = res.case.id;
                         added++;
                     } else {
                         this.cases[idx] = res.case;

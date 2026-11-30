@@ -27,7 +27,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": "서울특별시 가상구 테스트로",
+            "dwlRoadBun": "12",
+            "dwlRoadHo": "3",
+            "vtmDaddr": "101동 202호"
           },
           {
             "trprSe": "피의자",
@@ -40,7 +44,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": "서울특별시 가상구 예시길",
+            "dwlRoadBun": "5",
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "피해자",
@@ -53,7 +61,11 @@
               "zipCd": "04524"
             },
             "emlAddr": "test1@example.invalid",
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "고소인",
@@ -66,7 +78,11 @@
               "zipCd": "04524"
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           }
         ]
       }
@@ -100,7 +116,11 @@
               "zipCd": "04524"
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "진정인",
@@ -113,7 +133,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "참고인",
@@ -126,7 +150,11 @@
               "zipCd": "04524"
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           }
         ]
       }
@@ -160,7 +188,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "피해자",
@@ -173,7 +205,11 @@
               "zipCd": "04524"
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "목격자",
@@ -186,7 +222,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           }
         ]
       }
@@ -220,7 +260,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": "고발인",
@@ -233,7 +277,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           },
           {
             "trprSe": null,
@@ -246,7 +294,11 @@
               "zipCd": null
             },
             "emlAddr": null,
-            "objpnSn": null
+            "objpnSn": null,
+            "dwlRoadAddr": null,
+            "dwlRoadBun": null,
+            "dwlRoadHo": null,
+            "vtmDaddr": null
           }
         ]
       }

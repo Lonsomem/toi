@@ -206,7 +206,7 @@ const LEGACY = {
       });
       const n0 = app.cases.length;
       app.importExternalCases();
-      const c = app.cases.find(x => x.caseNumber === '2026-100');
+      const c = app.cases.find(x => x.caseNumber === '2026-000100');
       return { added: app.cases.length - n0, title: c && c.title, status: c && c.status, ref: c && c.reference,
         people: c && c.people.filter(x => x.role === 'case').length, forms: c && c.forms.length, sched: c && Array.isArray(c.schedules) };
     });
@@ -220,7 +220,8 @@ const LEGACY = {
   {
     const rec = (rno, sus, people, fact) => ({ rno, rcptCivPvsCd: '진정', susInfo: sus, victInfo: '홍길동', caseMemoCn: '메모',
       etcNoise: 'x', detail: { data: { caseInfoVo: { caseRltnEncn: fact, dclrEncn: '사건개요', rcptCrmeName: '사기', otherCd: 'y' }, objpnInfoVo: people } } });
-    const P = (trprSe, kornNm, mtelno, enrrn) => ({ trprSe, kornNm, mtelno, enrrn, addr: '서울 어딘가', psnNoise: 'z' });
+    const P = (trprSe, kornNm, mtelno, enrrn) => ({ trprSe, kornNm, mtelno, enrrn, addr: '서울 어딘가', psnNoise: 'z',
+      dwlRoadAddr: '서울 가상로', dwlRoadBun: '1', dwlRoadHo: null, vtmDaddr: '101호' });
     const file = path.join(TMP, 'ext.json');
     fs.writeFileSync(file, JSON.stringify([
       rec('2026011111', '불상', [P('피혐의자', '불상', '010-1234-1234', '8201012222222'), P('피혐의자', '불상', '010-2', ''), P('진정인', '홍길동', '010-3', '')], '범죄사실1'),
@@ -238,7 +239,8 @@ const LEGACY = {
     ok(keys.shown.indexOf('rno') !== -1 && keys.shown.indexOf('etcNoise') === -1 && keys.shown.indexOf('detail.data.caseInfoVo.otherCd') === -1, 'E 기본 매핑에 없는 키는 숨김');
     ok(keys.keys.includes('detail.data.caseInfoVo.dclrEncn') && keys.peopleKey === 'detail.data.objpnInfoVo', 'E 중첩 경로 펼침 + 사람 목록 자동 연결');
     ok(keys.sub.trprSe === '구분' && keys.sub.kornNm === '이름' && keys.sub.mtelno === '연락처' && keys.sub.enrrn === '주민번호'
-       && keys.sub.addr === 'skip' && keys.sub.psnNoise === 'skip', 'E 사람 키 기본 매핑 4개, 나머지 사용 안 함');
+       && keys.sub.dwlRoadAddr === '주소' && keys.sub.dwlRoadBun === '주소' && keys.sub.dwlRoadHo === '주소' && keys.sub.vtmDaddr === '주소'
+       && keys.sub.addr === 'skip' && keys.sub.psnNoise === 'skip', 'E 사람 키 기본 매핑(구분·이름·연락처·주민번호·주소 4키), 나머지 사용 안 함');
     ok(keys.shown.indexOf('kornNm') !== -1 && keys.shown.indexOf('addr') === -1 && keys.shown.indexOf('psnNoise') === -1, 'E 기본 매핑에 없는 사람 키는 숨김');
     const shownAll = await p.evaluate(() => { app.toggleExternalPeopleKeys(); const r = Array.from(document.querySelectorAll('#eiKeyMapContainer b')).map(b => b.textContent); app.toggleExternalPeopleKeys(); return r; });
     ok(shownAll.indexOf('addr') !== -1 && shownAll.indexOf('psnNoise') !== -1, 'E 사람 키 [모두 보기]');
@@ -250,7 +252,7 @@ const LEGACY = {
     await p.click('#eiMappingSection button.btn-primary');
     const r = await p.evaluate(() => {
       const tpl = app.template, val = (pp, n) => { const f = tpl.personRoleFields[pp.role].find(x => x.name === n); return f ? pp.fieldValues[f.id] : ''; };
-      const c1 = app.cases.find(c => c.caseNumber === '2026-11111'), c0 = app.cases.find(c => c.caseNumber === '2026-00001');
+      const c1 = app.cases.find(c => c.caseNumber === '2026-011111'), c0 = app.cases.find(c => c.caseNumber === '2026-000001');   // 5자리(2026-00001)로 둔 사건 → 2026000001 과 숫자 일치로 병합, 6자리로 표시
       const role = tpl.customRoles.find(x => x.label === '피혐의자');
       const acc = role ? c1.people.filter(x => x.role === role.id) : [];
       const form = app.resolveVariables('{{피혐의자1.이름}}/{{피혐의자1.연락처}}/{{피혐의자1.주민번호}}/{{피혐의자2.연락처}}/{{피혐의자1.주소}}/{{진정인1.이름}}/{{진정인1.연락처}}', c1);
@@ -266,7 +268,7 @@ const LEGACY = {
     ok(r.etc === 'remarks' && r.addr === '주소', 'E 창에서 바꾼 매핑이 키 설정에 반영');
     ok(r.n === 2 && r.c1fact === '범죄사실1' && r.ref === '사건개요\n\n메모' && r.acc === 2 && r.witness === 0, 'E 새 사건(사건번호 변환) + 펼친 경로 값 + 관계인(참고인으로 안 들어감) ' + r.msg);
     ok(r.roles === '피혐의자,진정인' && r.roleFields === '이름,연락처,주민번호,주소' && /새 분류 2개\(피혐의자, 진정인\)/.test(r.msg), 'E 새 분류 생성 + 기본 필드 = 매핑한 필드: ' + r.roleFields);
-    ok(r.form === '불상/010-1234-1234/8201012222222/010-2/서울 어딘가/홍길동/010-3', 'E 각 필드가 제 위치에(서식 변수): ' + r.form);
+    ok(r.form === '불상/010-1234-1234/8201012222222/010-2/서울 가상로 1 101호 서울 어딘가/홍길동/010-3', 'E 각 필드가 제 위치에(서식 변수), 주소는 여러 키를 한 줄로(null 제외): ' + r.form);
     ok(r.c0fact === '직접 쓴 범죄사실' && r.c0acc === '김철수', 'E 기존 사건: 작성된 칸 유지, 관계인 추가');
     // 화면: 템플릿 설정(새 분류 탭·키 설정 표)·사건관계인 창이 새 분류로 그려짐
     const ui = await p.evaluate(() => {
@@ -282,7 +284,7 @@ const LEGACY = {
       app.updateImportKey('people', idx, 'key', 'psnNoise'); app.updateImportKey('people', idx, 'field', '기타'); app.updateImportKey('people', idx, 'memo', '잡음');
       const added = JSON.stringify(app.template.importKeys.peopleKeys[idx]);
       app.closeTemplateModal();
-      const c1 = app.cases.find(c => c.caseNumber === '2026-11111');
+      const c1 = app.cases.find(c => c.caseNumber === '2026-011111');
       app.openCaseDetail(c1.id); app.openPeopleModal();
       const list = document.getElementById('peopleListContainer').textContent, summary = document.getElementById('peopleSummaryContainer').textContent;
       const addOpts = Array.from(document.querySelectorAll('#addPersonRoleSelect option')).map(o => o.textContent).join(',');
@@ -299,7 +301,7 @@ const LEGACY = {
       return { tabs, manage, caseRows, peopleRows, still, added, list, summary, addOpts, picker, content, resolved };
     });
     ok(ui.tabs.indexOf('피혐의자') !== -1 && ui.manage.indexOf('이 분류 삭제') !== -1 && ui.still === 2, 'E 템플릿 설정: 새 분류 탭·이름변경/삭제(관계인 있으면 삭제 불가)');
-    ok(ui.caseRows === 10 && ui.peopleRows === 5 && ui.added === JSON.stringify({ key: 'psnNoise', field: '기타', memo: '잡음' }), 'E 키 설정 표(사건 10·사람 5) + 키 추가·필드·메모: ' + [ui.caseRows, ui.peopleRows, ui.added]);
+    ok(ui.caseRows === 10 && ui.peopleRows === 9 && ui.added === JSON.stringify({ key: 'psnNoise', field: '기타', memo: '잡음' }), 'E 키 설정 표(사건 10·사람 9) + 키 추가·필드·메모: ' + [ui.caseRows, ui.peopleRows, ui.added]);
     ok(ui.list.indexOf('피혐의자1') !== -1 && ui.summary.indexOf('피혐의자') !== -1, 'E 사건관계인 창·요약에 새 분류 표시');
     ok(ui.summary.indexOf('참고인') === -1 && ui.summary.indexOf('피고소인') === -1 && ui.list.indexOf('참고인') === ui.list.lastIndexOf('참고인') && /참고인/.test(ui.addOpts), 'E 빈 분류는 요약·목록에서 숨김(추가 선택칸에만): ' + ui.addOpts);
     ok(/\{\{피혐의자1\.연락처\}\} = 010-1234-1234/.test(ui.picker) && /\{\{#피혐의자\}\}/.test(ui.picker) && /\{\{피혐의자\.수\}\} = 2/.test(ui.picker), 'E 변수 넣기: 이 사건 변수·값·반복 블록 표시');

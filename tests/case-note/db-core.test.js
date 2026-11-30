@@ -134,19 +134,21 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(c.people.some(p => p.role === 'case') && Array.isArray(c.schedules), 'S5 정식 사건 모양');
   ok(same(D.normalizeCase(clone(c), tpl, 'x'), c), 'S5 makeCase 결과는 이미 정규화됨');
   const e = D.makeCase(tpl, { now: NOW, fields: { caseNumber: '2026-777', title: '외부', charge: '사기' } });
-  ok(e.caseNumber === '2026-777' && e.title === '외부' && e.charge === '사기' && e.status === '내사중', 'S5 지정 값 우선(외부 가져오기용)');
+  ok(e.caseNumber === '2026-000777' && e.title === '외부' && e.charge === '사기' && e.status === '내사중', 'S5 지정 값 우선(외부 가져오기용)');
   ok(D.makeCase(tpl, { now: NOW, fields: { status: '송치' } }).status === '송치결정', 'S5 외부 값의 구버전 상태 이름은 별칭 적용');
   ok(D.makeCase(tpl, { now: NOW, fields: { status: '종결' } }).status === '종결', 'S5 설정에 있는 상태는 그대로');
 }
 
-// ---- S6: 외부 목록 사건번호 변환(formatExternalCaseNumber)
+// ---- S6: 사건번호 형식 'YYYY-NNNNNN'(formatCaseNumber) + 숫자 비교(caseNumberKey) — 2026-11-30
 {
-  const f = D.formatExternalCaseNumber;
-  ok(f('2026011111') === '2026-11111', 'S6 2026011111 → 2026-11111');
-  ok(f('2027001111') === '2027-01111', 'S6 2027001111 → 2027-01111');
-  ok(f(2026000001) === '2026-00001', 'S6 숫자 타입도 처리');
-  ok(f('2026123456') === '2026-123456', 'S6 번호 6자리 첫 자리가 0이 아니면 자르지 않음');
-  ok(f(' 2026-11111 ') === '2026-11111' && f('abc') === 'abc' && f(null) === '', 'S6 다른 형식은 그대로(공백만 제거)');
+  const f = D.formatCaseNumber;
+  ok(f('2026011111') === '2026-011111' && f(2026000001) === '2026-000001' && f('2026123456') === '2026-123456', 'S6 10자리 → YYYY-6자리(자르지 않음)');
+  ok(f('2026-00001') === '2026-000001' && f('2026-1') === '2026-000001' && f(' 2026-000001 ') === '2026-000001', 'S6 짧은 번호는 6자리로 채움');
+  ok(f('abc') === 'abc' && f(null) === '' && f('20261') === '20261' && f('2026-12-01') === '2026-12-01', 'S6 다른 형식은 그대로');
+  ok(D.formatExternalCaseNumber === f, 'S6 예전 이름 유지');
+  const k = D.caseNumberKey;
+  ok(k('2026-000001') === k('2026-00001') && k('2026-00001') === k('2026000001') && k('2026-000001') !== k('2027-000001') && k('2026-000010') !== k('2026-000001'), 'S6 숫자 비교');
+  ok(D.normalizeCase({ caseNumber: '2026-00001' }, D.normalizeTemplate({}), NOW).caseNumber === '2026-000001', 'S6 기존 사건번호도 6자리로 표시');
 }
 
 // ---- S7: 외부 목록 한 건 반영(applyExternalCase) — 새 사건 / 기존 사건 빈 칸만 / 분류 자동(ADR-0002) / 같은 사람 판정
@@ -171,7 +173,7 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   const sus = t1.customRoles[0];
   ok(same(t1.personRoleFields[sus.id].map(f => f.name), ['이름', '연락처', '주민번호']), 'S7 새 분류 기본 필드 = 매핑한 필드');
   const accs = c.people.filter(p => p.role === sus.id);
-  ok(r.isNew && c.caseNumber === '2026-11111' && c.crimeFact === '범죄사실' && c.title === '' && c.forms.length === 0, 'S7 새 사건 + 값 반영');
+  ok(r.isNew && c.caseNumber === '2026-011111' && c.crimeFact === '범죄사실' && c.title === '' && c.forms.length === 0, 'S7 새 사건 + 값 반영');
   ok(accs.length === 2 && accs[0].slug === '피의자1' && accs[1].slug === '피의자2' && accs[0].label === '피의자' && accs[0].subLabel === '피의자', 'S7 같은 이름(불상)·다른 번호 2명은 따로, 식별자 분류명+번호');
   ok(nameOf(t1, accs[0], '연락처') === '010-1111-1111' && nameOf(t1, accs[0], '주민번호') === '820101-1234567' && nameOf(t1, accs[1], '연락처') === '010-2222-2222', 'S7 각 필드가 제 위치에');
   const w = c.people.find(p => p.role === 'witness');
@@ -212,7 +214,7 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
 {
   const tpl = D.normalizeTemplate({});
   ok(tpl.importMapping === undefined && tpl.importPeopleMap === undefined && tpl.importRoleMap === undefined, 'S8 예전 매핑 속성 없음');
-  ok(tpl.importKeys.caseKeys.length === 9 && same(tpl.importKeys.peopleKeys.map(r => r.key + '=' + r.field), ['trprSe=구분', 'kornNm=이름', 'mtelno=연락처', 'enrrn=주민번호']), 'S8 키 설정 처음 값 = 기본 매핑');
+  ok(tpl.importKeys.caseKeys.length === 9 && same(tpl.importKeys.peopleKeys.map(r => r.key + '=' + r.field), ['trprSe=구분', 'kornNm=이름', 'mtelno=연락처', 'enrrn=주민번호', 'dwlRoadAddr=주소', 'dwlRoadBun=주소', 'dwlRoadHo=주소', 'vtmDaddr=주소']), 'S8 키 설정 처음 값 = 기본 매핑');
   const keys = ['rno', 'rcptCivPvsCd', 'susInfo', 'victInfo', 'caseMemoCn', 'etcCd', 'detail.data.caseInfoVo.caseRltnEncn',
     'detail.data.caseInfoVo.dclrEncn', 'detail.data.caseInfoVo.rcptCrmeName', 'detail.data.objpnInfoVo'];
   const kinds = { 'detail.data.objpnInfoVo': 'list' };
@@ -263,7 +265,7 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
     importKeys: { caseKeys: [{ key: 'rno', target: 'caseNumber' }, { key: '', target: 'charge' }, { key: 'z', target: '엉뚱' }, { key: 'rno', target: 'charge' }],
                   peopleKeys: [{ key: 'kornNm', field: '이름', memo: '성명' }, { key: 'q', field: '' }] } });
   ok(t.customRoles.length === 1 && t.customRoles[0].label === '피의자' && t.customRoles[0].icon && same(t.personRoleFields.role_a, []), 'S9 사용자 분류 정규화(빈·중복·기본 키 제외, 필드 목록 생성)');
-  ok(t.importKeys.caseKeys.length === 1 && t.importKeys.peopleKeys.length === 1 && t.importKeys.peopleKeys[0].memo === '성명', 'S9 키 설정 정규화(빈 키·잘못된 대상·중복 제외, 메모 유지)');
+  ok(t.importKeys.caseKeys.length === 1 && t.importKeys.peopleKeys.length === 5 && t.importKeys.peopleKeys[0].memo === '성명', 'S9 키 설정 정규화(빈 키·잘못된 대상·중복 제외, 메모 유지)');
   ok(D.roleOrder(t).join() === 'case,complainant,accused,witness,role_a' && D.roleInfo(t, 'role_a').label === '피의자' && D.roleInfo(t, 'nope') === null, 'S9 roleOrder/roleInfo');
   ok(D.slugBase('피의자(법인)') === '피의자법인' && D.slugBase('()') === '관계인', 'S9 식별자 이름은 한글·영문·숫자·밑줄만');
   // 사용자 분류 관계인이 있는 사건: 정규화·공유 JSON 왕복에서 유지
@@ -283,13 +285,27 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
     { role: 'case', slug: '사건', fieldValues: { pf_case_datetime: '2026-10-01' } },
     P('role_s', '피의자1', '홍길동', '010-1', '서울'), P('role_s', '피의자2', '김철수', '', '')] }, t, NOW);
   const R = x => D.resolveTemplateText(x, c, t);
-  ok(R('{{사건번호}} {{죄명}} {{비고}}|') === '2026-1 사기 |' && R('{{비고|없음}}') === '없음', 'S10 사건 칸(빈 값은 빈칸, |기본값)');
+  ok(R('{{사건번호}} {{죄명}} {{비고}}|') === '2026-000001 사기 |' && R('{{비고|없음}}') === '없음', 'S10 사건 칸(빈 값은 빈칸, |기본값)');
   ok(R('{{피의자1.이름}}/{{피의자2.연락처}}/{{피의자2.주소|불상}}/{{사건.일시}}') === '홍길동/OO/불상/2026-10-01', 'S10 식별자.필드(빈 값 OO, |기본값)');
   ok(R('{{피의자9.이름}}|{{피의자1.없는필드}}|{{모름.이름}}') === '{{피의자9.이름}}|{{피의자1.없는필드}}|{{모름.이름}}', 'S10 없는 식별자·필드·분류는 그대로');
   ok(R('{{피의자.이름}}/{{피의자.연락처}}/{{피의자.수}}/{{피해자.수}}/{{피해자.이름|없음}}') === '홍길동, 김철수/010-1/2/0/없음', 'S10 분류 전체: 이어붙임·수·빈 분류');
   ok(R('{{#피의자}}\n{{순번}}. {{이름}} ({{연락처|연락처 불상}}) {{죄명}} {{없는필드}}\n{{/피의자}}') === '1. 홍길동 (010-1) 사기 OO\n2. 김철수 (연락처 불상) 사기 OO', 'S10 반복 블록: 사람마다, 순번, |기본값, 사건 칸');
   ok(R('앞{{#피해자}}x{{/피해자}}뒤') === '앞뒤' && R('{{#모름}}x{{/모름}}') === '{{#모름}}x{{/모름}}', 'S10 사람 없는 블록은 비움, 없는 분류 블록은 그대로');
   ok(R('') === '' && D.resolveTemplateText('{{사건번호}}', null, t) === '{{사건번호}}', 'S10 빈 입력·사건 없음');
+}
+
+// ---- S11: 관계인 주소 — 여러 키를 한 줄로(null 제외), 기존 설정엔 주소 키 1회만 추가 (2026-11-30)
+{
+  const tpl = D.normalizeTemplate({});
+  const sub = D.externalPeopleMappingFor(['vtmDaddr', 'trprSe', 'kornNm', 'dwlRoadHo', 'dwlRoadBun', 'dwlRoadAddr'], tpl);
+  const r = D.buildExternalPersonValues(sub, { trprSe: '피해자', kornNm: '김가상', dwlRoadAddr: '서울특별시 가상구 테스트로', dwlRoadBun: '12', dwlRoadHo: null, vtmDaddr: '101동 202호' }, tpl);
+  ok(r.label === '피해자' && r.values.이름 === '김가상' && r.values.주소 === '서울특별시 가상구 테스트로 12 101동 202호', 'S11 주소 한 줄(설정 순서, null 제외): ' + r.values.주소);
+  const r2 = D.buildExternalPersonValues(sub, { trprSe: '피의자', kornNm: '불상', dwlRoadAddr: null, dwlRoadBun: null, dwlRoadHo: null, vtmDaddr: ' ' }, tpl);
+  ok(r2.values.주소 === undefined, 'S11 주소 값이 전부 없으면 주소 안 넣음');
+  const old = D.normalizeTemplate({ importKeys: { caseKeys: [{ key: 'rno', target: 'caseNumber' }], peopleKeys: [{ key: 'kornNm', field: '이름' }] } });
+  ok(same(old.importKeys.peopleKeys.map(x => x.key), ['kornNm', 'dwlRoadAddr', 'dwlRoadBun', 'dwlRoadHo', 'vtmDaddr']) && old.importKeys.addressKeysAdded === true, 'S11 기존 설정에 주소 키 추가');
+  old.importKeys.peopleKeys = old.importKeys.peopleKeys.filter(x => x.key !== 'vtmDaddr');
+  ok(!D.normalizeTemplate(old).importKeys.peopleKeys.some(x => x.key === 'vtmDaddr'), 'S11 사용자가 지운 주소 키는 다시 안 넣음');
 }
 
 finish();
