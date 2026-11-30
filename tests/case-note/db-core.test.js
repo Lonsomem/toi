@@ -273,6 +273,9 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   const db2 = clone(db); db2.template.globalForms = [{ id: 'g2', title: '다른 서식', content: 'x' }]; db2.template.checklist = ['유지될 항목'];
   const rep = D.applyShareJson(db2, clone(out), 'replace', { now: NOW }).db;
   ok(rep.cases.length === 1 && same(rep.template.globalForms.map(g => g.id), ['g1']) && same(rep.template.checklist, ['유지될 항목']), 'S7d 덮어쓰기로 불러오면 공통 서식만 교체(사건·다른 설정 유지)');
+  const tplOnly = D.toShareJson(db, { scope: 'template', exportedAt: NOW });
+  const rep2 = D.applyShareJson(db2, clone(tplOnly), 'replace', { now: NOW }).db;
+  ok(Array.isArray(tplOnly.cases) && !tplOnly.cases.length && rep2.cases.length === 1 && same(rep2.template.globalForms.map(g => g.id), ['g1']), 'S7d 서식·템플릿만 파일(cases: [])을 덮어쓰기로 불러와도 사건 목록 유지');
   const mer = D.applyShareJson(db2, clone(out), 'merge', { now: NOW }).db;
   ok(mer.cases.length === 1 && same(mer.template.globalForms.map(g => g.id), ['g2', 'g1']), 'S7d 병합으로 불러오면 공통 서식 추가만');
 }

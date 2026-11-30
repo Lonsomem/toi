@@ -3489,7 +3489,8 @@
                     }
                 }
 
-                const incoming = hasCases ? parsed.cases.filter(isObj).map(c => normalizeCase(aliasStatus(c, template), template, now)) : null;
+                // 사건이 0건인 파일(= '서식·템플릿만 내보내기', cases: [])은 덮어쓰기여도 사건 목록을 비우지 않음 (2026-11-30, 16절)
+                const incoming = hasCases && parsed.cases.length ? parsed.cases.filter(isObj).map(c => normalizeCase(aliasStatus(c, template), template, now)) : null;
                 let cases = cur.cases;
                 if (incoming && mode === 'replace') {
                     cases = incoming;
@@ -7388,7 +7389,10 @@
                     };
 
                     if (mode === 'replace') {
-                        this.openConfirmModal('전체 덮어쓰기', `현재 데이터(사건 ${this.cases.length}건)가 파일 내용으로 교체됩니다. (파일에 없는 설정은 유지) 계속할까요?`, () => { apply(); this.closeConfirmModal(); });
+                        // 사건이 없는 파일(서식·템플릿만, 공통 서식만)은 사건 목록을 건드리지 않음 (DBCore.applyShareJson)
+                        const fileCases = (parsed && Array.isArray(parsed.cases)) ? parsed.cases.length : 0;
+                        const what = fileCases ? `현재 데이터(사건 ${this.cases.length}건)가 파일 내용(사건 ${fileCases}건)으로 교체됩니다.` : `파일에 든 설정·서식만 교체됩니다. 사건 ${this.cases.length}건은 그대로 둡니다.`;
+                        this.openConfirmModal('전체 덮어쓰기', `${what} (파일에 없는 설정은 유지) 계속할까요?`, () => { apply(); this.closeConfirmModal(); });
                     } else {
                         apply();
                     }
