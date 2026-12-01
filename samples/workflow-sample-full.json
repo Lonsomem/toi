@@ -1,0 +1,1044 @@
+﻿{
+  "format": "toi-workflow",
+  "version": 1,
+  "exportedAt": "2026-12-01 09:00",
+  "forms": [
+    {
+      "sourceId": "gf_wf_1",
+      "category": "접수",
+      "title": "사건 접수 보고",
+      "content": "■ 사건번호: {{사건번호}}\n■ 접수단서: {{사건.접수단서|미기재}}\n■ 죄명: {{죄명}}\n■ 고소인: {{고소인.이름|OO}}\n■ 피고소인: {{피고소인.이름|OO}}\n\n위 사건을 접수하였기에 보고합니다.",
+      "id": "wform_mx3hdv0m_1g8"
+    },
+    {
+      "sourceId": "gf_wf_2",
+      "category": "고소인 조사",
+      "title": "고소인 출석요구",
+      "content": "{{고소인1.이름|OO}} 귀하\n\n귀하가 제출한 고소사건({{사건번호}}, {{죄명}})과 관련하여 고소인 진술을 듣고자 하니 OO월 OO일 OO시까지 출석하여 주시기 바랍니다.",
+      "id": "wform_mx3hdv0m_2x6"
+    },
+    {
+      "sourceId": "gf_wf_3",
+      "category": "고소인 조사",
+      "title": "고소인 진술조서 문답 틀",
+      "content": "문: 고소인은 피고소인 {{피고소인1.이름|OO}}을(를) 어떻게 알게 되었나요.\n답: \n문: 피해 일시·장소·금액은 어떻게 되나요.\n답: \n문: 피고소인의 처벌을 원하나요.\n답: ",
+      "id": "wform_mx3hdv0m_3hq"
+    },
+    {
+      "sourceId": "gf_wf_4",
+      "category": "피의자 특정",
+      "title": "통신사실 확인자료 제공요청 필요성",
+      "content": "피의자가 범행에 사용한 전화번호 {{피고소인1.연락처|OO}}의 가입자 및 사용자를 특정하기 위하여 통신사실 확인자료 제공요청이 필요함.",
+      "id": "wform_mx3hdv0m_4ya"
+    },
+    {
+      "sourceId": "gf_wf_5",
+      "category": "피의자 조사",
+      "title": "피의자 출석요구",
+      "content": "{{피고소인1.이름|OO}} 귀하\n\n귀하에 대한 {{죄명}} 사건({{사건번호}})과 관련하여 피의자 신문을 하고자 하니 OO월 OO일 OO시까지 출석하여 주시기 바랍니다.",
+      "id": "wform_mx3hdv0m_5ge"
+    },
+    {
+      "sourceId": "gf_wf_6",
+      "category": "영장신청",
+      "title": "금융계좌 압수수색영장 필요성",
+      "content": "피의자 {{피고소인1.이름|OO}}이(가) 피해금을 송금받은 계좌의 거래내역을 확인하여 피해금의 흐름과 공범 여부를 밝히기 위하여 압수수색이 필요함.",
+      "id": "wform_mx3hdv0m_6ob"
+    },
+    {
+      "sourceId": "gf_wf_7",
+      "category": "송치",
+      "title": "송치 결정 의견 요지",
+      "content": "피의자 {{피고소인1.이름|OO}}에 대한 {{죄명}} 혐의는 고소인 진술, 계좌 거래내역 등 증거에 의하여 인정되므로 송치함.\n\n[범죄사실]\n{{범죄사실}}",
+      "id": "wform_mx3hdv0m_720"
+    },
+    {
+      "sourceId": "gf_wf_8",
+      "category": "불송치",
+      "title": "불송치(혐의없음) 이유 요지",
+      "content": "고소인 {{고소인1.이름|OO}}의 진술 외에 피의자 {{피고소인1.이름|OO}}의 {{죄명}} 혐의를 인정할 증거가 없어 혐의없음(증거불충분) 의견으로 불송치함.",
+      "id": "wform_mx3hdv0m_86c"
+    },
+    {
+      "sourceId": "gf_wf_9",
+      "category": "수사중지",
+      "title": "수사중지(피의자 불상) 결정 요지",
+      "content": "{{죄명}} 사건({{사건번호}})의 피의자를 특정하기 위하여 통신·계좌 수사를 하였으나 특정되지 않아 수사중지(피의자 중지)함.",
+      "id": "wform_mx3hdv0m_9wx"
+    },
+    {
+      "id": "wform_ex_10",
+      "sourceId": "",
+      "category": "인지",
+      "title": "범죄 인지 보고",
+      "content": "■ 사건번호: {{사건번호}}\n■ 죄명: {{죄명}}\n■ 피의자: {{피의자.이름|불상}} ({{피의자.수}}명)\n\n{{범죄사실|OO}}\n\n위와 같이 범죄를 인지하였기에 보고합니다."
+    },
+    {
+      "id": "wform_ex_11",
+      "sourceId": "",
+      "category": "고소인 조사",
+      "title": "처벌의사 확인 문답",
+      "content": "{{#고소인}}\n문: {{이름}}은(는) 피고소인 {{피고소인.이름|OO}}의 처벌을 원하나요.\n답: \n{{/고소인}}\n문: 피고소인과 합의하였나요. 합의서를 제출할 수 있나요.\n답: "
+    },
+    {
+      "id": "wform_ex_12",
+      "sourceId": "",
+      "category": "불송치",
+      "title": "불송치(공소권없음) 이유 요지",
+      "content": "피의자 {{피고소인1.이름|OO}}에 대한 {{죄명}} 사건({{사건.일시|OO}})은 반의사불벌죄로, 고소인 {{고소인1.이름|OO}}이(가) 처벌불원서를 제출하여 처벌을 원하지 않는 의사를 밝혔으므로 공소권없음."
+    },
+    {
+      "id": "wform_ex_13",
+      "sourceId": "",
+      "category": "피의자 특정",
+      "title": "계좌 거래내역 분석 메모",
+      "content": "■ 피해금액 합계: {{사건.피해금액합계|OO}}\n{{#고소인}}\n- {{순번}}. {{이름}}: 피해 {{피해금액|OO}}, 일시 {{피해일시|OO}}\n{{/고소인}}\n■ 입금 계좌 명의인: OO\n■ 2차 이체 흐름: OO"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "wf_fraud",
+      "name": "사기 고소 사건",
+      "rev": 1,
+      "memo": "고소·고발·진정 + 죄명 '사기'. 피의자 불상이면 '피의자 특정 수사' 부품으로, 피해 5천만 이상이면 영장 검토 추천",
+      "appliesWhen": {
+        "all": [
+          {
+            "type": "ref",
+            "id": "cond_complaint"
+          },
+          {
+            "type": "charge",
+            "op": "includes",
+            "value": "사기"
+          }
+        ]
+      },
+      "startStageId": "a_recv",
+      "stages": [
+        {
+          "id": "a_recv",
+          "name": "접수",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_1g8"
+          ],
+          "checklist": [
+            "고소장·첨부자료 검토",
+            "관할 확인"
+          ],
+          "dueDays": 3,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "a_comp",
+              "label": "고소인 조사로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "a_comp",
+          "name": "고소인 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_2x6",
+            "wform_mx3hdv0m_3hq"
+          ],
+          "checklist": [
+            "고소인 출석 조사",
+            "피해 금액·계좌 자료 제출받기"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "a_susq",
+              "label": "피의자 특정됨",
+              "when": {
+                "type": "ref",
+                "id": "cond_identified"
+              }
+            },
+            {
+              "to": "a_p_tel",
+              "label": "피의자 불상",
+              "when": {
+                "not": {
+                  "type": "ref",
+                  "id": "cond_identified"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "a_p_tel",
+          "name": "통신사실 확인",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_4ya"
+          ],
+          "checklist": [
+            "통신사실 확인자료 제공요청",
+            "가입자 회신 확인"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "a_p_acct",
+              "label": "계좌 추적으로",
+              "when": null
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_fraud",
+            "originStageId": "p_tel",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "a_p_acct",
+          "name": "계좌 추적",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_6ob",
+            "wform_ex_13"
+          ],
+          "checklist": [
+            "계좌 압수수색영장 신청",
+            "거래내역 분석"
+          ],
+          "dueDays": 30,
+          "suggestStatus": "영장신청",
+          "next": [
+            {
+              "to": "a_p_judge",
+              "label": "특정 여부 판단으로",
+              "when": null
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_fraud",
+            "originStageId": "p_acct",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "a_p_judge",
+          "name": "특정 여부 판단",
+          "memo": "",
+          "formIds": [],
+          "checklist": [
+            "추적 결과 정리"
+          ],
+          "dueDays": 7,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "a_susq",
+              "label": "특정됨",
+              "when": {
+                "type": "ref",
+                "id": "cond_identified"
+              }
+            },
+            {
+              "to": "a_stop",
+              "label": "특정 안 됨",
+              "when": {
+                "not": {
+                  "type": "ref",
+                  "id": "cond_identified"
+                }
+              }
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_fraud",
+            "originStageId": "p_judge",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "a_susq",
+          "name": "피의자 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 신문"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "a_warrant",
+              "label": "고액 피해 — 영장 검토",
+              "when": {
+                "type": "ref",
+                "id": "cond_bigloss"
+              }
+            },
+            {
+              "to": "a_decide",
+              "label": "조사 마침 — 결정으로",
+              "when": {
+                "all": [
+                  {
+                    "type": "stageInserted",
+                    "stageId": "a_susq",
+                    "value": true
+                  },
+                  {
+                    "type": "checklistDone",
+                    "text": "피의자 신문",
+                    "value": true
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "a_warrant",
+          "name": "영장 신청",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_6ob"
+          ],
+          "checklist": [
+            "영장 신청서 작성"
+          ],
+          "dueDays": null,
+          "suggestStatus": "영장신청",
+          "next": [
+            {
+              "to": "a_decide",
+              "label": "집행 후 결정으로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "a_decide",
+          "name": "송치·불송치 판단",
+          "memo": "",
+          "formIds": [],
+          "checklist": [
+            "증거 목록 정리",
+            "결정 의견 작성"
+          ],
+          "dueDays": 7,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "a_send",
+              "label": "혐의 인정",
+              "when": null
+            },
+            {
+              "to": "a_nosend",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "a_send",
+          "name": "송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "checklist": [
+            "송치 서류 편철"
+          ],
+          "dueDays": null,
+          "suggestStatus": "송치결정",
+          "next": []
+        },
+        {
+          "id": "a_nosend",
+          "name": "불송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "checklist": [
+            "불송치 결정 통지"
+          ],
+          "dueDays": null,
+          "suggestStatus": "불송치(불입건)결정",
+          "next": []
+        },
+        {
+          "id": "a_stop",
+          "name": "수사중지",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_9wx"
+          ],
+          "checklist": [
+            "수사중지 결정 통지"
+          ],
+          "dueDays": null,
+          "suggestStatus": "수사중지(관리미제)",
+          "next": []
+        }
+      ]
+    },
+    {
+      "id": "wf_unknown",
+      "name": "피의자 불상 사건(통신·계좌 추적)",
+      "rev": 1,
+      "memo": "고소·고발·진정 + 피의자 불상. 추적해도 특정 안 되고 사건 생성 후 90일이 지나면 수사중지 추천",
+      "appliesWhen": {
+        "all": [
+          {
+            "type": "ref",
+            "id": "cond_complaint"
+          },
+          {
+            "not": {
+              "type": "ref",
+              "id": "cond_identified"
+            }
+          }
+        ]
+      },
+      "startStageId": "b_recv",
+      "stages": [
+        {
+          "id": "b_recv",
+          "name": "접수",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_1g8"
+          ],
+          "checklist": [
+            "범행 전화번호·계좌 확인"
+          ],
+          "dueDays": 3,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "b_p_tel",
+              "label": "추적 시작",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "b_p_tel",
+          "name": "통신사실 확인",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_4ya"
+          ],
+          "checklist": [
+            "통신사실 확인자료 제공요청",
+            "가입자 회신 확인"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "b_p_acct",
+              "label": "계좌 추적으로",
+              "when": null
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_unknown",
+            "originStageId": "p_tel",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "b_p_acct",
+          "name": "계좌 추적",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_6ob",
+            "wform_ex_13"
+          ],
+          "checklist": [
+            "계좌 압수수색영장 신청",
+            "거래내역 분석"
+          ],
+          "dueDays": 30,
+          "suggestStatus": "영장신청",
+          "next": [
+            {
+              "to": "b_p_judge",
+              "label": "특정 여부 판단으로",
+              "when": null
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_unknown",
+            "originStageId": "p_acct",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "b_p_judge",
+          "name": "특정 여부 판단",
+          "memo": "",
+          "formIds": [],
+          "checklist": [
+            "추적 결과 정리"
+          ],
+          "dueDays": 7,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "b_susq",
+              "label": "특정됨",
+              "when": {
+                "type": "ref",
+                "id": "cond_identified"
+              }
+            },
+            {
+              "to": "b_stop",
+              "label": "특정 안 됨 + 90일 경과",
+              "when": {
+                "all": [
+                  {
+                    "not": {
+                      "type": "ref",
+                      "id": "cond_identified"
+                    }
+                  },
+                  {
+                    "type": "daysSince",
+                    "field": "createdAt",
+                    "op": "gte",
+                    "value": 90
+                  }
+                ]
+              }
+            }
+          ],
+          "fromPart": {
+            "partId": "part_find",
+            "partName": "피의자 특정 수사",
+            "instanceId": "pi_unknown",
+            "originStageId": "p_judge",
+            "partRev": 1
+          }
+        },
+        {
+          "id": "b_susq",
+          "name": "피의자 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 신문"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "b_send",
+              "label": "혐의 인정",
+              "when": null
+            },
+            {
+              "to": "b_nosend",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "b_send",
+          "name": "송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "송치결정",
+          "next": []
+        },
+        {
+          "id": "b_nosend",
+          "name": "불송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "불송치(불입건)결정",
+          "next": []
+        },
+        {
+          "id": "b_stop",
+          "name": "수사중지",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_9wx"
+          ],
+          "checklist": [
+            "수사중지 결정 통지",
+            "재기 대비 자료 보관"
+          ],
+          "dueDays": null,
+          "suggestStatus": "수사중지(관리미제)",
+          "next": []
+        }
+      ]
+    },
+    {
+      "id": "wf_assault",
+      "name": "폭행 고소 사건",
+      "rev": 1,
+      "memo": "죄명에 폭행·상해. 처벌불원이면 공소권없음 불송치 추천 — 단 상해는 반의사불벌죄가 아니므로 제외",
+      "appliesWhen": {
+        "all": [
+          {
+            "type": "ref",
+            "id": "cond_complaint"
+          },
+          {
+            "any": [
+              {
+                "type": "charge",
+                "op": "includes",
+                "value": "폭행"
+              },
+              {
+                "type": "charge",
+                "op": "includes",
+                "value": "상해"
+              }
+            ]
+          }
+        ]
+      },
+      "startStageId": "c_recv",
+      "stages": [
+        {
+          "id": "c_recv",
+          "name": "접수",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_1g8"
+          ],
+          "checklist": [
+            "고소장 검토",
+            "상해진단서·CCTV 위치 확인"
+          ],
+          "dueDays": 3,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "c_comp",
+              "label": "고소인 조사로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "c_comp",
+          "name": "고소인 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_2x6",
+            "wform_ex_11"
+          ],
+          "checklist": [
+            "고소인 출석 조사",
+            "처벌불원서 접수"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "c_nopunish",
+              "label": "처벌불원(반의사불벌)",
+              "when": {
+                "all": [
+                  {
+                    "type": "ref",
+                    "id": "cond_nopunish"
+                  },
+                  {
+                    "not": {
+                      "type": "charge",
+                      "op": "includes",
+                      "value": "상해"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "to": "c_susq",
+              "label": "처벌 원함",
+              "when": {
+                "not": {
+                  "type": "ref",
+                  "id": "cond_nopunish"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c_susq",
+          "name": "피의자 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 신문",
+            "CCTV 확보"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "c_nopunish",
+              "label": "조사 중 합의(처벌불원)",
+              "when": {
+                "all": [
+                  {
+                    "type": "ref",
+                    "id": "cond_nopunish"
+                  },
+                  {
+                    "not": {
+                      "type": "charge",
+                      "op": "includes",
+                      "value": "상해"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "to": "c_send",
+              "label": "혐의 인정",
+              "when": null
+            },
+            {
+              "to": "c_nosend",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "c_nopunish",
+          "name": "공소권없음(처벌불원)",
+          "memo": "",
+          "formIds": [
+            "wform_ex_12"
+          ],
+          "checklist": [
+            "처벌불원서 원본 편철",
+            "불송치 결정 통지"
+          ],
+          "dueDays": null,
+          "suggestStatus": "불송치(불입건)결정",
+          "next": []
+        },
+        {
+          "id": "c_send",
+          "name": "송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "송치결정",
+          "next": []
+        },
+        {
+          "id": "c_nosend",
+          "name": "불송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "불송치(불입건)결정",
+          "next": []
+        }
+      ]
+    },
+    {
+      "id": "wf_cognize",
+      "name": "인지 사건",
+      "rev": 1,
+      "memo": "접수단서 '인지'. 피의자 2명 이상이면 공범 관계 정리 단계 추천",
+      "appliesWhen": {
+        "type": "clue",
+        "op": "eq",
+        "value": "인지"
+      },
+      "startStageId": "d_recv",
+      "stages": [
+        {
+          "id": "d_recv",
+          "name": "인지·입건",
+          "memo": "",
+          "formIds": [
+            "wform_ex_10"
+          ],
+          "checklist": [
+            "인지 보고서 결재",
+            "증거물 목록 작성"
+          ],
+          "dueDays": 1,
+          "suggestStatus": "수사중",
+          "next": [
+            {
+              "to": "d_accomp",
+              "label": "피의자 2명 이상",
+              "when": {
+                "type": "roleCount",
+                "role": "피의자",
+                "op": "gte",
+                "value": 2
+              }
+            },
+            {
+              "to": "d_susq",
+              "label": "피의자 조사로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "d_accomp",
+          "name": "공범 관계 정리",
+          "memo": "",
+          "formIds": [],
+          "checklist": [
+            "피의자별 가담 정도 정리"
+          ],
+          "dueDays": 7,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "d_susq",
+              "label": "피의자 조사로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "d_susq",
+          "name": "피의자 조사",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_5ge"
+          ],
+          "checklist": [
+            "피의자 신문"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "d_send",
+              "label": "혐의 인정",
+              "when": {
+                "all": [
+                  {
+                    "type": "status",
+                    "op": "eq",
+                    "value": "수사중"
+                  },
+                  {
+                    "type": "checklistDone",
+                    "text": "피의자 신문",
+                    "value": true
+                  }
+                ]
+              }
+            },
+            {
+              "to": "d_nosend",
+              "label": "혐의 없음",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "d_send",
+          "name": "송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_720"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "송치결정",
+          "next": []
+        },
+        {
+          "id": "d_nosend",
+          "name": "불송치",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_86c"
+          ],
+          "checklist": [],
+          "dueDays": null,
+          "suggestStatus": "불송치(불입건)결정",
+          "next": []
+        }
+      ]
+    }
+  ],
+  "conditions": [
+    {
+      "id": "cond_complaint",
+      "name": "고소·고발·진정 사건",
+      "memo": "접수단서가 고소·고발·진정 중 하나",
+      "cond": {
+        "type": "clue",
+        "op": "in",
+        "value": "고소, 고발, 진정"
+      }
+    },
+    {
+      "id": "cond_identified",
+      "name": "피의자 특정됨",
+      "memo": "피의자·피고소인·피고발인 중 이름이 '불상'이 아닌 사람이 있음",
+      "cond": {
+        "type": "suspectIdentified",
+        "roles": [
+          "피의자",
+          "피고소인",
+          "피고발인"
+        ],
+        "value": true
+      }
+    },
+    {
+      "id": "cond_bigloss",
+      "name": "고액 피해(5천만 이상)",
+      "memo": "사건공통 '피해금액합계' 5,000만원 이상 — 예시 기준",
+      "cond": {
+        "type": "field",
+        "role": "사건",
+        "field": "피해금액합계",
+        "op": "gte",
+        "value": "5000만"
+      }
+    },
+    {
+      "id": "cond_nopunish",
+      "name": "처벌불원",
+      "memo": "참고사항에 '처벌불원'이 있거나 체크리스트 '처벌불원서 접수' 완료",
+      "cond": {
+        "any": [
+          {
+            "type": "text",
+            "field": "reference",
+            "op": "includes",
+            "value": "처벌불원"
+          },
+          {
+            "type": "checklistDone",
+            "text": "처벌불원서 접수",
+            "value": true
+          }
+        ]
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "part_find",
+      "name": "피의자 특정 수사",
+      "memo": "통신 → 계좌 → 특정 여부 판단. 끝 단계 화살표는 넣는 곳에서 이음",
+      "rev": 1,
+      "updatedAt": "2026-12-01 09:00",
+      "startStageId": "p_tel",
+      "stages": [
+        {
+          "id": "p_tel",
+          "name": "통신사실 확인",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_4ya"
+          ],
+          "checklist": [
+            "통신사실 확인자료 제공요청",
+            "가입자 회신 확인"
+          ],
+          "dueDays": 14,
+          "suggestStatus": "",
+          "next": [
+            {
+              "to": "p_acct",
+              "label": "계좌 추적으로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "p_acct",
+          "name": "계좌 추적",
+          "memo": "",
+          "formIds": [
+            "wform_mx3hdv0m_6ob",
+            "wform_ex_13"
+          ],
+          "checklist": [
+            "계좌 압수수색영장 신청",
+            "거래내역 분석"
+          ],
+          "dueDays": 30,
+          "suggestStatus": "영장신청",
+          "next": [
+            {
+              "to": "p_judge",
+              "label": "특정 여부 판단으로",
+              "when": null
+            }
+          ]
+        },
+        {
+          "id": "p_judge",
+          "name": "특정 여부 판단",
+          "memo": "",
+          "formIds": [],
+          "checklist": [
+            "추적 결과 정리"
+          ],
+          "dueDays": 7,
+          "suggestStatus": "",
+          "next": []
+        }
+      ]
+    }
+  ]
+}

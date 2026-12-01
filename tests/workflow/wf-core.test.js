@@ -30,7 +30,7 @@ const json = p => JSON.parse(read(p).replace(/^﻿/, ''));
   ok(!/<(script|link|img|iframe)[^>]+(src|href)=["']?(https?:)?\/\//i.test(built) && !/url\(\s*['"]?(https?:)?\/\//i.test(built) && !/@import/i.test(built), 'B0 외부 자원 참조 없음(내부망 전용)');
 }
 
-// 예시 데이터: case-note 예시 노트(사건 4건) + 예시 워크플로
+// 예시 데이터: case-note 예시 노트(사건 5건) + 예시 워크플로
 const noteDb = D.applyShareJson(D.normalizeDB({}, { now: NOW }), json('samples/case-note-sample.json'), 'replace', { now: NOW }).db;
 const T = noteDb.template;
 const caseOf = n => noteDb.cases.find(c => c.caseNumber === n);
@@ -284,6 +284,38 @@ const sample = json('samples/workflow-sample.json');
   const im2 = W.importParts(W.normalizeBundle({ conditions: clash.conditions }), B, [part.id]);
   ok(im2.bundle.conditions.length === 2 && im2.bundle.parts[0].stages.find(s => s.id === 'st_find').next[0].when.all[1].id !== 'k1', 'W12 같은 id 인데 내용 다른 조건 부품은 새 id 로');
   ok(W.conditionUsers(B, 'k1').length === 2 && W.conditionUsers(W.normalizeBundle(r.bundle), 'k1').length === 3, 'W12 조건 부품 쓰는 곳(워크플로·부품)');
+}
+
+// ---- W13: 전체 기능 예시 묶음(samples/workflow-sample-full.json) — 예시 노트 사건 5건에서 의도한 추천이 나오는지
+{
+  const F = json('samples/workflow-sample-full.json');
+  ok(W.isBundle(F) && W.validateBundle(F).length === 0, 'W13 예시 묶음 점검 문제 없음');
+  ok(JSON.stringify(W.normalizeBundle(F)) === JSON.stringify(W.normalizeBundle(W.normalizeBundle(F))), 'W13 정규화 멱등');
+  const wfOf = id => F.workflows.find(w => w.id === id);
+  const matched = n => W.recommendWorkflows(F, caseOf(n), T).filter(x => x.matched).map(x => x.id).join(',');
+  ok(matched('2026-000101') === 'wf_fraud' && matched('2026-000102') === 'wf_fraud,wf_unknown' && matched('2026-000103') === 'wf_cognize'
+     && matched('2026-000104') === '' && matched('2026-000105') === 'wf_assault', 'W13 워크플로 추천(조건 부품·죄명·접수단서)');
+  const rec = (wfId, stageId, c) => W.nextOptions(wfOf(wfId), stageId, c, T, F.conditions).filter(o => o.recommended).map(o => o.to).join(',');
+  ok(rec('wf_fraud', 'a_comp', caseOf('2026-000101')) === 'a_susq' && rec('wf_fraud', 'a_comp', caseOf('2026-000102')) === 'a_p_tel', 'W13 피의자 특정 여부 분기(조건 부품 + 아님)');
+  ok(rec('wf_fraud', 'a_susq', caseOf('2026-000101')) === 'a_warrant', 'W13 피해금액합계 6,000만원 ≥ 5000만 → 영장 검토');
+  const c101 = clone(caseOf('2026-000101'));
+  c101.checklist.push({ id: 'x1', text: '피의자 신문', done: true, date: '', wf: { workflowId: 'wf_fraud', stageId: 'a_susq' } });
+  ok(rec('wf_fraud', 'a_susq', c101) === 'a_warrant,a_decide', 'W13 단계 항목 넣음 + 체크 완료 → 결정으로(stageInserted)');
+  const c102 = clone(caseOf('2026-000102'));
+  ok(rec('wf_unknown', 'b_p_judge', c102) === '', 'W13 불상 + 생성 직후 → 수사중지 추천 없음');
+  c102.createdAt = '2026-08-01';
+  ok(W.nextOptions(wfOf('wf_unknown'), 'b_p_judge', c102, T, F.conditions).length === 2
+     && W.evalCondition(wfOf('wf_unknown').stages.find(s => s.id === 'b_p_judge').next[1].when, W.caseContext(c102, T, { lib: F.conditions, today: '2026-12-01' })), 'W13 불상 + 90일 경과 → 수사중지(daysSince)');
+  ok(rec('wf_assault', 'c_comp', caseOf('2026-000105')) === 'c_nopunish', 'W13 폭행 + 참고사항 처벌불원 → 공소권없음');
+  const c105 = clone(caseOf('2026-000105'));
+  c105.reference = ''; c105.charge = '상해';
+  ok(rec('wf_assault', 'c_comp', c105) === 'c_susq', 'W13 처벌불원 아님 → 피의자 조사');
+  c105.checklist.find(i => i.text === '처벌불원서 접수').done = true;
+  ok(rec('wf_assault', 'c_comp', c105) === '', 'W13 상해는 처벌불원이어도 공소권없음 추천 안 함(체크리스트로 처벌불원)');
+  ok(W.partInstances(F, 'wf_fraud').length === 1 && W.partInstances(F, 'wf_unknown').length === 1 && !W.partInstances(F, 'wf_fraud')[0].outdated, 'W13 단계 부품이 두 워크플로에 들어가 있음');
+  const im = W.importParts(W.emptyBundle(), F, ['part_find']);
+  ok(im.parts === 1 && im.forms === 3, 'W13 부품 가져오기(서식 3건 함께)');
+  ok(F.forms.slice(9).every(f => !/\{\{[^}]*\}\}/.test(W.previewForm(f, caseOf('2026-000105'), T))), 'W13 새 서식 변수는 모두 치환됨');
 }
 
 finish();

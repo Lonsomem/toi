@@ -447,7 +447,8 @@
           "slug": "사건",
           "label": "",
           "fieldValues": {
-            "pf_case_1796056025864_1_787": "고소"
+            "pf_case_1796056025864_1_787": "고소",
+            "pf_case_damage_total": "6,000만원"
           },
           "removedFieldIds": [],
           "extraFields": []
@@ -663,6 +664,78 @@
           "fieldValues": {
             "pf_custom_1796056025866_23_136": "더러머",
             "pf_custom_1796056025866_25_164": "750505-1000005"
+          },
+          "removedFieldIds": [],
+          "extraFields": []
+        }
+      ],
+      "autoLoadedFormIds": []
+    },
+    {
+      "id": "case_ex_105",
+      "caseNumber": "2026-000105",
+      "status": "수사중",
+      "title": "[고소] 폭행 - 라마바 / 사아자",
+      "overview": "",
+      "charge": "폭행",
+      "crimeFact": "피의자 라마바는 2026. 11. 20. 22:00경 가상시 가상구 예시로 OO 앞 노상에서 고소인 사아자의 얼굴을 손바닥으로 1회 때려 폭행하였다.",
+      "reference": "[예시 데이터 — 실제 인물 아님]\n고소인 조사 때 합의 후 처벌불원 의사 밝힘",
+      "remarks": "",
+      "createdAt": "2026-12-01",
+      "updatedAt": "2026-12-01 09:00",
+      "checklist": [
+        {
+          "id": "chk_ex105_1",
+          "text": "고소인 출석 조사",
+          "done": true,
+          "date": "2026-11-28"
+        },
+        {
+          "id": "chk_ex105_2",
+          "text": "처벌불원서 접수",
+          "done": false,
+          "date": ""
+        }
+      ],
+      "forms": [],
+      "schedules": [],
+      "customValues": {},
+      "people": [
+        {
+          "id": "person_ex105_case",
+          "role": "case",
+          "subLabel": "사건",
+          "slug": "사건",
+          "label": "",
+          "fieldValues": {
+            "pf_case_1796056025864_1_787": "고소",
+            "pf_case_datetime": "2026. 11. 20. 22:00경"
+          },
+          "removedFieldIds": [],
+          "extraFields": []
+        },
+        {
+          "id": "person_ex105_comp",
+          "role": "complainant",
+          "subLabel": "고소인",
+          "slug": "고소인1",
+          "label": "고소인",
+          "fieldValues": {
+            "pf_comp_name": "사아자",
+            "pf_comp_phone": "010-0000-0006"
+          },
+          "removedFieldIds": [],
+          "extraFields": []
+        },
+        {
+          "id": "person_ex105_acc",
+          "role": "accused",
+          "subLabel": "피고소인",
+          "slug": "피고소인1",
+          "label": "피고소인",
+          "fieldValues": {
+            "pf_acc_name": "라마바",
+            "pf_acc_phone": "010-0000-0007"
           },
           "removedFieldIds": [],
           "extraFields": []
