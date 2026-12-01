@@ -455,61 +455,21 @@ var UI = (function () {
         }).join('') : '<div class="muted">✅ 문제 없음</div>';
     }
 
-    /* 흐름도: 시작 단계에서 거리(BFS)로 줄을 나누고, 닿지 않는 단계는 맨 아래 줄. 위→아래. */
-    function layout(w) {
-        var depth = {}, order = [], queue = [];
-        if (w.startStageId) { depth[w.startStageId] = 0; queue.push(w.startStageId); }
-        while (queue.length) {
-            var id = queue.shift(); order.push(id);
-            var st = w.stages.filter(function (s) { return s.id === id; })[0];
-            if (!st) continue;
-            st.next.forEach(function (n) { if (depth[n.to] === undefined && w.stages.some(function (s) { return s.id === n.to; })) { depth[n.to] = depth[id] + 1; queue.push(n.to); } });
-        }
-        var maxD = -1; Object.keys(depth).forEach(function (k) { if (depth[k] > maxD) maxD = depth[k]; });
-        w.stages.forEach(function (s) { if (depth[s.id] === undefined) depth[s.id] = maxD + 1; });
-        var rows = {};
-        w.stages.forEach(function (s) { (rows[depth[s.id]] = rows[depth[s.id]] || []).push(s); });
-        var NW = 168, NH = 46, GX = 36, GY = 74, pos = {}, width = 0;
-        Object.keys(rows).forEach(function (d) { width = Math.max(width, rows[d].length * (NW + GX)); });
-        Object.keys(rows).forEach(function (d) {
-            var list = rows[d], rowW = list.length * (NW + GX) - GX, x0 = (width - GX - rowW) / 2 + 20;
-            list.forEach(function (s, i) { pos[s.id] = { x: x0 + i * (NW + GX), y: 20 + Number(d) * (NH + GY), w: NW, h: NH }; });
-        });
-        return { pos: pos, width: width + 20, height: 40 + (Object.keys(rows).length) * (NH + GY) - GY + 10 };
-    }
+    /* 흐름도: 배치는 WFCore.layoutGraph(case-note 🧭 팝업과 공용), 여기서는 그리기만 */
     function renderFlow() {
         var w = wf(), box = $('flow');
         if (!w || !w.stages.length) { box.innerHTML = '<div class="muted">단계가 없습니다.</div>'; return; }
-        var L = layout(w), P = L.pos;
+        var L = WFCore.layoutGraph(w), P = L.nodes;
         var rec = {};
         if (state.test && state.stageId) {
             WFCore.nextOptions(w, state.stageId, testCase(), state.test.db.template).forEach(function (o) { if (o.recommended) rec[o.to] = true; });
         }
         var edges = '', labels = '', nodes = '';
-        w.stages.forEach(function (s) {
-            s.next.forEach(function (n) {
-                var a = P[s.id], b = P[n.to];
-                if (!a || !b) return;
-                var hot = s.id === state.stageId && rec[n.to];
-                var d, lx, ly;
-                if (b.y > a.y) {
-                    var x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y;
-                    d = 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + 36) + ' ' + x2 + ',' + (y2 - 36) + ' ' + x2 + ',' + y2;
-                    lx = (x1 + x2) / 2; ly = (y1 + y2) / 2;
-                } else if (b.y === a.y) {   // 같은 줄: 옆으로 곧게
-                    var right = b.x > a.x;
-                    var hx1 = right ? a.x + a.w : a.x, hx2 = right ? b.x : b.x + b.w, hy = a.y + a.h / 2;
-                    d = 'M' + hx1 + ',' + hy + ' L' + hx2 + ',' + hy;
-                    lx = (hx1 + hx2) / 2; ly = hy - 6;
-                } else {   // 되돌아가는 화살표: 옆으로 돌아감
-                    var sx = a.x + a.w, sy = a.y + a.h / 2, tx = b.x + b.w, ty = b.y + b.h / 2, bend = Math.max(sx, tx) + 40;
-                    d = 'M' + sx + ',' + sy + ' C' + bend + ',' + sy + ' ' + bend + ',' + ty + ' ' + tx + ',' + ty;
-                    lx = bend - 10; ly = (sy + ty) / 2;
-                }
-                edges += '<path d="' + d + '" class="edge' + (hot ? ' hot' : '') + (n.when ? ' cond' : '') + '" marker-end="url(#' + (hot ? 'arrHot' : 'arr') + ')"/>';
-                var text = n.label || (n.when ? WFCore.describeCondition(n.when) : '');
-                if (text) labels += '<text x="' + lx + '" y="' + ly + '" class="elabel' + (hot ? ' hot' : '') + '">' + esc(text.length > 18 ? text.slice(0, 17) + '…' : text) + '</text>';
-            });
+        L.edges.forEach(function (e) {
+            var hot = e.from === state.stageId && rec[e.to];
+            edges += '<path d="' + e.d + '" class="edge' + (hot ? ' hot' : '') + (e.when ? ' cond' : '') + '" marker-end="url(#' + (hot ? 'arrHot' : 'arr') + ')"/>';
+            var text = e.label || (e.when ? WFCore.describeCondition(e.when) : '');
+            if (text) labels += '<text x="' + e.lx + '" y="' + e.ly + '" class="elabel' + (hot ? ' hot' : '') + '">' + esc(text.length > 18 ? text.slice(0, 17) + '…' : text) + '</text>';
         });
         w.stages.forEach(function (s) {
             var p = P[s.id], cls = 'node' + (s.id === state.stageId ? ' sel' : '') + (rec[s.id] ? ' rec' : '') + (s.id === w.startStageId ? ' start' : '');

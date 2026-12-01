@@ -382,4 +382,20 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(!D.normalizeTemplate(old).importKeys.peopleKeys.some(x => x.key === 'vtmDaddr'), 'S11 사용자가 지운 주소 키는 다시 안 넣음');
 }
 
+// ---- S12: 사건 흐름(워크플로) — 선택 속성: 노트 묶음은 객체만, 사건 선택은 {id, stageId} (docs/workflow.md 11절)
+{
+  const t = D.normalizeTemplate({ workflowBundle: 'x', workflowNoStatusSuggest: 'yes' });
+  ok(!('workflowBundle' in t) && t.workflowNoStatusSuggest === false, 'S12 묶음이 객체가 아니면 삭제, 상태 제안 끔 설정은 true 일 때만 true');
+  const t2 = D.normalizeTemplate({ workflowBundle: { workflows: [], keep: 1 }, workflowNoStatusSuggest: true });
+  ok(same(t2.workflowBundle, { workflows: [], keep: 1 }) && t2.workflowNoStatusSuggest === true && !('workflowBundle' in D.normalizeTemplate({})), 'S12 묶음 객체는 그대로 보존(속 모양은 wf-core), 없으면 안 만듦');
+  const n = (w) => D.normalizeCase({ workflow: w, checklist: [{ text: 'a', wf: { wfId: 'w', stageId: 's', key: 'chk:a' } }] }, t2, NOW);
+  const a = n({ id: 'wf_1', extra: 1 }), b = n({ stageId: 's' }), c = n('wf_1');
+  ok(same(a.workflow, { id: 'wf_1', stageId: '', extra: 1 }) && !('workflow' in b) && !('workflow' in c), 'S12 사건 워크플로: id 없거나 객체 아니면 삭제, stageId 기본 빈 값');
+  ok(!('workflow' in D.normalizeCase({}, t2, NOW)) && same(a.checklist[0].wf, { wfId: 'w', stageId: 's', key: 'chk:a' }), 'S12 없으면 안 만듦, 넣은 항목의 출처(wf) 보존');
+  const share = D.toShareJson({ template: t2, cases: [a] }, { exportedAt: NOW });
+  const back = D.applyShareJson(D.normalizeDB({}, { now: NOW }), share, 'replace', { now: NOW }).db;
+  ok(same(back.template.workflowBundle, t2.workflowBundle) && back.cases[0].workflow.id === 'wf_1', 'S12 전체 백업 JSON 에 묶음·사건 선택 포함, 되살아남');
+  ok(!('workflowBundle' in D.toShareJson({ template: t2, cases: [] }, { scope: 'globalForms' }).template), 'S12 공통 서식만 백업에는 묶음 없음');
+}
+
 finish();

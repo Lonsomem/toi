@@ -1586,6 +1586,39 @@
         }
         .mini-cal-day.selected .mini-cal-dot { background: #fff; }
         .cal-event-list { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.4rem; }
+        /* 🧭 사건 흐름(워크플로) 팝업 + 넣은 항목 꼬리표 (docs/workflow.md 11절) */
+        .wf-tag { font-size: 0.62rem; font-weight: 700; color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 999px; padding: 0 0.35rem; white-space: nowrap; flex-shrink: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+        .wf-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0.9rem; align-items: start; }
+        @media (max-width: 900px) { .wf-grid { grid-template-columns: minmax(0, 1fr); } }
+        .wf-flow { overflow: auto; max-height: 64vh; background: #fcfcfd; border: 1px solid var(--border-light); border-radius: var(--radius-sm); }
+        .wf-flow svg { display: block; }
+        .wf-flow .wfn { cursor: pointer; }
+        .wf-flow .wfn rect { fill: #fff; stroke: #cbd5e1; stroke-width: 1.5; }
+        .wf-flow .wfn.rec rect { fill: #fff7ed; stroke: #ea580c; stroke-width: 2; }
+        .wf-flow .wfn.cur rect { fill: #eef2ff; stroke: #4338ca; stroke-width: 3.5; }
+        .wf-flow .wfn.sel rect { stroke-dasharray: 6 3; }
+        .wf-flow .wfn:hover rect { stroke: var(--primary); }
+        .wf-flow .wfnt { font-size: 13px; font-weight: 800; fill: #1e293b; text-anchor: middle; }
+        .wf-flow .wfns { font-size: 10.5px; fill: #64748b; text-anchor: middle; }
+        .wf-flow .wfe { fill: none; stroke: #94a3b8; stroke-width: 1.6; }
+        .wf-flow .wfe.cond { stroke-dasharray: 5 4; }
+        .wf-flow .wfe.hot { stroke: #ea580c; stroke-width: 2.6; }
+        .wf-flow .wfel { font-size: 10px; fill: #64748b; text-anchor: middle; paint-order: stroke; stroke: #fcfcfd; stroke-width: 3px; }
+        .wf-flow .wfel.hot { fill: #c2410c; font-weight: 800; }
+        .wf-head { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+        .wf-muted { font-size: 0.74rem; color: var(--text-muted); }
+        .wf-warn { font-size: 0.78rem; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; border-radius: var(--radius-sm); padding: 0.45rem 0.6rem; margin-bottom: 0.6rem; }
+        .wf-group { font-size: 0.74rem; font-weight: 800; color: var(--text-secondary); margin: 0.7rem 0 0.3rem; }
+        .wf-item { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; background: var(--bg-subtle); border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.35rem 0.5rem; margin-bottom: 0.3rem; }
+        .wf-item .wf-item-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+        .wf-item.done { opacity: 0.75; }
+        .wf-done { font-size: 0.68rem; font-weight: 800; color: var(--success, #16a34a); white-space: nowrap; }
+        .wf-preview { white-space: pre-wrap; word-break: break-all; background: #fff; border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.5rem; margin: -0.1rem 0 0.4rem; font: inherit; font-size: 0.76rem; max-height: 30vh; overflow: auto; }
+        .wf-choice { display: flex; align-items: center; gap: 0.6rem; border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.55rem 0.7rem; margin-bottom: 0.4rem; }
+        .wf-choice > div { flex: 1; min-width: 0; }
+        .wf-choice.rec { border-color: #fdba74; background: #fff7ed; }
+        .wf-next { display: block; width: 100%; text-align: left; font-size: 0.78rem; background: #fff; border: 1px solid var(--border-light); border-radius: var(--radius-sm); padding: 0.3rem 0.5rem; margin-bottom: 0.25rem; cursor: pointer; }
+        .wf-next.rec { border-color: #fdba74; background: #fff7ed; font-weight: 800; }
         .cal-event-row {
             display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem;
             background: var(--bg-subtle); padding: 0.3rem 0.5rem; border-radius: var(--radius-sm);
@@ -2133,6 +2166,9 @@
 
                 <!-- 우측 퀵 액션 아이콘 버튼군 -->
                 <div class="hero-actions">
+                    <button type="button" id="workflowBtn" class="btn btn-secondary btn-sm" style="color: #c2410c; border-color: #fed7aa; background: #fff7ed;" onclick="app.openWorkflowModal()" title="사건 흐름(워크플로) — 추천 단계 보기, 서식·할 일·기한을 골라 넣기">
+                        🧭 <span id="workflowBtnLabel">워크플로</span>
+                    </button>
                     <button type="button" class="btn btn-secondary btn-sm" style="color: var(--purple); border-color: #ddd6fe; background: var(--purple-bg);" onclick="app.openCaseFormsModal()" title="이 사건의 서식·양식 목록(원클릭 복사 / 편집)">
                         📝 서식·양식 <b id="caseFormsCount"></b>
                     </button>
@@ -2307,6 +2343,19 @@
                             </div>
                 <div id="boilerplateTabs" class="form-launcher-grid" style="margin-top: 0.6rem; max-height: 60vh; overflow-y: auto;"></div>
             </div>
+        </div>
+    </div>
+
+    <!-- ==========================================================================
+         MODAL 0-1: 🧭 사건 흐름(워크플로) — 보기·넣기만 (docs/workflow.md 5·11절, ADR-0003)
+         ========================================================================== -->
+    <div id="workflowModal" class="modal-backdrop">
+        <div class="modal-dialog" style="max-width: 1120px;">
+            <div class="modal-header">
+                <h2>🧭 사건 흐름(워크플로) <span style="font-size:0.78rem; font-weight:600; color:var(--text-muted);">(추천일 뿐 — 아무 단계나 열고 필요한 것만 넣기)</span></h2>
+                <button type="button" class="btn btn-ghost" onclick="app.closeWorkflowModal()">✕</button>
+            </div>
+            <div class="modal-body" id="workflowModalBody" style="overflow-y: auto;"></div>
         </div>
     </div>
 
@@ -2503,6 +2552,15 @@
                     <div id="tplImportPeopleKeys" style="display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 0.4rem;"></div>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="app.addImportKey('people')">+ 사람 키 추가</button>
                 </div>
+
+                <!-- 5. 사건 흐름(워크플로) (docs/workflow.md 11절) -->
+                <div style="margin-top: 1.4rem;">
+                    <h3 style="font-size: 0.9rem; margin-bottom: 0.3rem; color: var(--primary);">5. 사건 흐름(워크플로)</h3>
+                    <p style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.5rem;">
+                        워크플로는 <code>workflow-builder.html</code> 에서 만들고, 내보낸 파일을 📦 JSON 백업 창의 <b>[🧭 워크플로 파일 불러오기]</b>로 넣습니다. 다시 불러오면 통째로 교체됩니다(사건에 이미 넣은 서식·할 일·일정은 그대로).
+                    </p>
+                    <div id="tplWorkflowInfo"></div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="app.resetDefaultTemplate()">초기 기본값 복원</button>
@@ -2570,6 +2628,11 @@
                     <label class="btn btn-secondary" style="cursor: pointer;">
                         📂 JSON 파일 불러오기
                         <input type="file" accept=".json" style="display: none;" onchange="app.importPureJson(event)">
+                    </label>
+                    <div style="border-top: 1px solid var(--border-color, #ddd); margin: 0.3rem 0;"></div>
+                    <label class="btn btn-secondary" style="cursor: pointer; color: #c2410c; border-color: #fed7aa; background: #fff7ed;" title="workflow-builder.html 에서 내보낸 워크플로 파일. 노트에 저장되고, 다시 불러오면 통째로 교체됩니다.">
+                        🧭 워크플로 파일 불러오기
+                        <input type="file" accept=".json" style="display: none;" onchange="app.importWorkflowJson(event)">
                     </label>
                 </div>
             </div>
@@ -2910,6 +2973,9 @@
                 t.importKeys = normalizeImportKeys(t);
                 // 예전 외부 목록 설정(8절 6·7): 사건 키 매핑은 importKeys 로 흡수, 사람 키 매핑·구분값 대응표는 초기화(사용자 결정 2026-11-29)
                 delete t.importMapping; delete t.importPeopleMap; delete t.importRoleMap;
+                // 사건 흐름(워크플로) 묶음: 선택 속성. 속 모양은 wf-core(WFCore.normalizeBundle)가 정한다 — 여기선 객체인지만 (docs/workflow.md 11절)
+                if ('workflowBundle' in t && !isObj(t.workflowBundle)) delete t.workflowBundle;
+                if ('workflowNoStatusSuggest' in t) t.workflowNoStatusSuggest = t.workflowNoStatusSuggest === true;
                 return t;
             }
 
@@ -2941,6 +3007,11 @@
                 });
                 c.forms = arr(c.forms).filter(isObj).map(f => withId(f, 'form'));
                 c.schedules = arr(c.schedules).filter(isObj).map(s => withId(s, 'sch'));
+                // 고른 워크플로 + 현재 위치(선택): { id, stageId }. 워크플로 정의는 사건에 복사하지 않음(ADR-0003)
+                if ('workflow' in c) {
+                    if (isObj(c.workflow) && str(c.workflow.id)) c.workflow = Object.assign({}, c.workflow, { id: str(c.workflow.id), stageId: str(c.workflow.stageId) });
+                    else delete c.workflow;
+                }
                 if (!isObj(c.customValues)) c.customValues = {};
                 if (!Array.isArray(c.autoLoadedFormIds)) c.autoLoadedFormIds = [];
                 c.people = arr(c.people).filter(isObj).map((p, i) => normalizePerson(p, i, template));
@@ -3519,6 +3590,537 @@
         })();
     </script>
 
+    <!-- wf-core: 사건 흐름(워크플로) 핵심 규칙. 원본은 workflow-tools/src/wf-core.js — 직접 수정 금지, python3 workflow-tools/build.py 가 복사 (docs/workflow.md 11절) -->
+    <script id="wf-core">
+/* wf-core — 사건 흐름(워크플로) 데이터 모양·검증·조건·추천 전담 모듈 (docs/workflow.md, ADR-0003)
+ * - 화면 코드는 이 모듈만 거쳐 워크플로 데이터를 만들고 바꾼다(ADR-0001 의 db-core 와 같은 방식).
+ * - 사건 데이터 해석(관계인 필드·서식 변수 치환)은 case-note 의 DBCore 를 그대로 쓴다(빌드가 함께 넣어 줌).
+ * - 워크플로는 "추천 지도": 조건은 추천 표시에만 쓰고 아무것도 자동 실행하지 않는다.
+ * - 구형 브라우저 호환: 옵셔널 체이닝·널 병합 연산자·괄호 없는 catch 쓰지 않음(CLAUDE.md 절대 규칙 6 점검 명령으로 확인).
+ *
+ * 묶음(bundle) 모양 — 파일 하나 = 서식 목록 1개 + 워크플로 여러 개:
+ * { format:'toi-workflow', version:1, exportedAt,
+ *   forms:[{ id, sourceId, category, title, content }],
+ *   workflows:[{ id, name, memo, rev, appliesWhen:<조건|null>, startStageId,
+ *     stages:[{ id, name, memo, formIds:[], checklist:[], dueDays:null|N, suggestStatus:'',
+ *               next:[{ to, label, when:<조건|null> }] }] }] }
+ *
+ * 조건(명세 패턴, JSON): { all:[..] } | { any:[..] } | { not:<조건> } | 단일 조건
+ *   { type:'clue',   op:'eq'|'ne',        value:'고소' }          접수단서(사건공통 필드 '접수단서')
+ *   { type:'charge', op:'includes'|'eq',  value:'사기' }          죄명
+ *   { type:'roleCount', role:'피의자', op:'gte'|'eq'|'lte', value:1 }  분류(이름) 인원 수
+ *   { type:'suspectIdentified', roles:['피의자','피고소인'], value:true|false }  이름이 비었거나 '불상'이면 특정 안 됨
+ *   { type:'checklistDone', text:'…', value:true|false }          사건 체크리스트 항목(문구 같음) 완료 여부
+ *   분류는 id 가 아니라 **이름**으로 가리킨다(사용자 분류 id 는 노트마다 다름).
+ */
+var WFCore = (function () {
+    'use strict';
+
+    var FORMAT = 'toi-workflow';
+    var VERSION = 1;
+    var UNKNOWN_NAMES = ['', '불상', '성명불상', '미상'];
+
+    function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
+    function arr(x) { return Array.isArray(x) ? x : []; }
+    function str(x) { return (x === undefined || x === null) ? '' : String(x); }
+    function clone(x) { return JSON.parse(JSON.stringify(x)); }
+    var seq = 0;
+    function uid(prefix) { seq++; return prefix + '_' + Date.now().toString(36) + '_' + seq.toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function formatNow() {
+        var d = new Date();
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    function core() {
+        if (typeof DBCore === 'undefined') throw new Error('DBCore(case-note 의 db-core)가 없습니다. 빌드로 함께 넣어야 합니다.');
+        return DBCore;
+    }
+
+    /* ---------------- 조건 ---------------- */
+
+    var LEAF_TYPES = {
+        clue: { ops: ['eq', 'ne'] },
+        charge: { ops: ['includes', 'eq'] },
+        roleCount: { ops: ['gte', 'eq', 'lte'] },
+        suspectIdentified: { ops: [] },
+        checklistDone: { ops: [] }
+    };
+
+    /** 조건 정규화. 알 수 없는/빈 조건은 null(= 항상 참). 빈 all/any 도 null */
+    function normalizeCondition(c) {
+        if (!isObj(c)) return null;
+        if (Array.isArray(c.all) || Array.isArray(c.any)) {
+            var key = Array.isArray(c.all) ? 'all' : 'any';
+            var list = c[key].map(normalizeCondition).filter(function (x) { return x !== null; });
+            if (!list.length) return null;
+            var o = {}; o[key] = list; return o;
+        }
+        if (c.not !== undefined) {
+            var inner = normalizeCondition(c.not);
+            return inner === null ? null : { not: inner };
+        }
+        var def = LEAF_TYPES[c.type];
+        if (!def) return null;
+        var x = { type: c.type };
+        if (def.ops.length) x.op = def.ops.indexOf(c.op) !== -1 ? c.op : def.ops[0];
+        if (c.type === 'roleCount') {
+            x.role = str(c.role).trim();
+            var n = parseInt(c.value, 10);
+            x.value = isNaN(n) || n < 0 ? 1 : n;
+            if (!x.role) return null;
+        } else if (c.type === 'suspectIdentified') {
+            x.roles = arr(c.roles).map(function (r) { return str(r).trim(); }).filter(Boolean);
+            if (!x.roles.length) x.roles = ['피의자', '피고소인'];
+            x.value = c.value !== false;
+        } else if (c.type === 'checklistDone') {
+            x.text = str(c.text).trim();
+            x.value = c.value !== false;
+            if (!x.text) return null;
+        } else {
+            x.value = str(c.value).trim();
+            if (!x.value) return null;
+        }
+        return x;
+    }
+
+    /** 사건 → 조건 판단용 값. caseObj/template 는 case-note 정식 모양(DBCore 정규화 결과) */
+    function caseContext(caseObj, template) {
+        var D = core();
+        var c = isObj(caseObj) ? caseObj : {};
+        var people = arr(c.people).filter(isObj).map(function (p) {
+            var info = D.roleInfo(template, p.role);
+            var fields = D.effectivePersonFields(p, template);
+            var get = function (name) { var f = fields.filter(function (x) { return x.name === name && x.value.trim(); })[0]; return f ? f.value.trim() : ''; };
+            return { role: p.role, roleLabel: info ? info.label : '', name: get('이름'), fields: fields };
+        });
+        var casePerson = people.filter(function (p) { return p.role === 'case'; })[0];
+        var clue = '';
+        if (casePerson) { var cf = casePerson.fields.filter(function (f) { return f.name === '접수단서' && f.value.trim(); })[0]; clue = cf ? cf.value.trim() : ''; }
+        return {
+            clue: clue,
+            charge: str(c.charge).trim(),
+            status: str(c.status),
+            people: people.filter(function (p) { return p.role !== 'case'; }),
+            checklist: arr(c.checklist).filter(isObj).map(function (it) { return { text: str(it.text).trim(), done: !!it.done }; })
+        };
+    }
+
+    /** 조건 평가. null = 참. ctx = caseContext 결과 */
+    function evalCondition(cond, ctx) {
+        var c = normalizeCondition(cond);
+        return c === null ? true : evalNorm(c, ctx);
+    }
+    function evalNorm(c, ctx) {
+        if (c.all) return c.all.every(function (x) { return evalNorm(x, ctx); });
+        if (c.any) return c.any.some(function (x) { return evalNorm(x, ctx); });
+        if (c.not) return !evalNorm(c.not, ctx);
+        switch (c.type) {
+            case 'clue': return c.op === 'ne' ? ctx.clue !== c.value : ctx.clue === c.value;
+            case 'charge': return c.op === 'eq' ? ctx.charge === c.value : ctx.charge.indexOf(c.value) !== -1;
+            case 'roleCount': {
+                var n = ctx.people.filter(function (p) { return p.roleLabel === c.role; }).length;
+                return c.op === 'eq' ? n === c.value : c.op === 'lte' ? n <= c.value : n >= c.value;
+            }
+            case 'suspectIdentified': {
+                var sus = ctx.people.filter(function (p) { return c.roles.indexOf(p.roleLabel) !== -1; });
+                var identified = sus.some(function (p) { return UNKNOWN_NAMES.indexOf(p.name) === -1; });
+                return identified === c.value;
+            }
+            case 'checklistDone': {
+                var it = ctx.checklist.filter(function (x) { return x.text === c.text; })[0];
+                return (!!it && it.done) === c.value;
+            }
+        }
+        return false;
+    }
+
+    /** 조건 → 사람이 읽는 문장 (화면 표시용) */
+    function describeCondition(cond) {
+        var c = normalizeCondition(cond);
+        return c === null ? '조건 없음' : describeNorm(c);
+    }
+    function describeNorm(c) {
+        if (c.all) return c.all.map(wrap).join(' 그리고 ');
+        if (c.any) return c.any.map(wrap).join(' 또는 ');
+        if (c.not) return '아님(' + describeNorm(c.not) + ')';
+        switch (c.type) {
+            case 'clue': return '접수단서가 ' + c.value + (c.op === 'ne' ? '이(가) 아님' : '');
+            case 'charge': return '죄명이 ' + c.value + (c.op === 'eq' ? '' : ' 포함');
+            case 'roleCount': return c.role + ' ' + c.value + '명' + (c.op === 'eq' ? '' : c.op === 'lte' ? ' 이하' : ' 이상');
+            case 'suspectIdentified': return c.roles.join('·') + (c.value ? ' 특정됨' : ' 특정 안 됨');
+            case 'checklistDone': return '할 일 "' + c.text + '" ' + (c.value ? '완료' : '미완료');
+        }
+        return '';
+    }
+    function wrap(c) { return (c.all || c.any) ? '(' + describeNorm(c) + ')' : describeNorm(c); }
+
+    /* ---------------- 묶음 정규화·검증 ---------------- */
+
+    function normalizeForm(f) {
+        var x = isObj(f) ? Object.assign({}, f) : {};
+        x.id = str(x.id) || uid('wform');
+        x.sourceId = str(x.sourceId);
+        x.category = str(x.category);
+        x.title = str(x.title);
+        x.content = str(x.content);
+        return x;
+    }
+
+    function normalizeStage(s) {
+        var x = isObj(s) ? Object.assign({}, s) : {};
+        x.id = str(x.id) || uid('stage');
+        x.name = str(x.name);
+        x.memo = str(x.memo);
+        x.formIds = arr(x.formIds).map(str).filter(function (id, i, a) { return id && a.indexOf(id) === i; });
+        x.checklist = arr(x.checklist).map(function (t) { return str(t).trim(); }).filter(Boolean);
+        var d = parseInt(x.dueDays, 10);
+        x.dueDays = (x.dueDays === null || x.dueDays === undefined || x.dueDays === '' || isNaN(d) || d < 0) ? null : d;
+        x.suggestStatus = str(x.suggestStatus).trim();
+        x.next = arr(x.next).filter(isObj).map(function (n) {
+            return Object.assign({}, n, { to: str(n.to), label: str(n.label), when: normalizeCondition(n.when) });
+        }).filter(function (n) { return n.to; });
+        return x;
+    }
+
+    function normalizeWorkflow(w) {
+        var x = isObj(w) ? Object.assign({}, w) : {};
+        x.id = str(x.id) || uid('wf');
+        x.name = str(x.name) || '이름 없는 워크플로';
+        x.memo = str(x.memo);
+        var r = parseInt(x.rev, 10);
+        x.rev = isNaN(r) || r < 1 ? 1 : r;
+        x.appliesWhen = normalizeCondition(x.appliesWhen);
+        x.stages = arr(x.stages).map(normalizeStage);
+        var seen = {};
+        x.stages.forEach(function (s) { if (seen[s.id]) s.id = uid('stage'); seen[s.id] = true; });
+        x.startStageId = str(x.startStageId);
+        if (!seen[x.startStageId]) x.startStageId = x.stages.length ? x.stages[0].id : '';
+        return x;
+    }
+
+    /** 묶음 정규화(멱등). 모르는 속성은 보존. 깨진 참조는 지우지 않고 validateBundle 이 알려 줌 */
+    function normalizeBundle(raw) {
+        var b = isObj(raw) ? Object.assign({}, clone(raw)) : {};
+        b.format = FORMAT;
+        b.version = VERSION;
+        b.exportedAt = str(b.exportedAt);
+        b.forms = arr(b.forms).map(normalizeForm);
+        var seenF = {};
+        b.forms.forEach(function (f) { if (seenF[f.id]) f.id = uid('wform'); seenF[f.id] = true; });
+        b.workflows = arr(b.workflows).map(normalizeWorkflow);
+        var seenW = {};
+        b.workflows.forEach(function (w) { if (seenW[w.id]) w.id = uid('wf'); seenW[w.id] = true; });
+        return b;
+    }
+
+    /** 문제 목록 [{level:'error'|'warn', workflowId, stageId, msg}] (빈 배열 = 문제 없음) */
+    function validateBundle(bundle) {
+        var b = normalizeBundle(bundle);
+        var out = [];
+        var formIds = b.forms.map(function (f) { return f.id; });
+        b.workflows.forEach(function (w) {
+            var add = function (level, stageId, msg) { out.push({ level: level, workflowId: w.id, stageId: stageId || '', msg: '[' + w.name + '] ' + msg }); };
+            if (!w.stages.length) { add('warn', '', '단계가 없습니다.'); return; }
+            var ids = w.stages.map(function (s) { return s.id; });
+            w.stages.forEach(function (s) {
+                var nm = '단계 "' + (s.name || '(이름 없음)') + '"';
+                if (!s.name.trim()) add('warn', s.id, nm + ': 이름이 비어 있습니다.');
+                s.formIds.forEach(function (fid) { if (formIds.indexOf(fid) === -1) add('error', s.id, nm + ': 없는 서식을 가리킵니다(' + fid + ').'); });
+                s.next.forEach(function (n) { if (ids.indexOf(n.to) === -1) add('error', s.id, nm + ': 다음 단계가 없는 단계를 가리킵니다(' + n.to + ').'); });
+            });
+            // 시작 단계에서 닿지 않는 단계(경고만 — 아무 단계나 열 수 있으므로 오류 아님)
+            var reach = {}, stack = [w.startStageId];
+            while (stack.length) {
+                var id = stack.pop();
+                if (reach[id]) continue;
+                reach[id] = true;
+                var st = w.stages.filter(function (s) { return s.id === id; })[0];
+                if (st) st.next.forEach(function (n) { stack.push(n.to); });
+            }
+            w.stages.forEach(function (s) { if (!reach[s.id]) add('warn', s.id, '단계 "' + s.name + '": 시작 단계에서 이어지는 화살표가 없습니다.'); });
+        });
+        return out;
+    }
+
+    /* ---------------- 추천 (표시만, 자동 실행 없음) ---------------- */
+
+    /** 사건에 맞는 워크플로 후보. [{ id, name, matched, general }] — 조건에 맞는 것(matched) → 조건 없는 것(general) → 나머지 순 */
+    function recommendWorkflows(bundle, caseObj, template) {
+        var b = normalizeBundle(bundle);
+        var ctx = caseContext(caseObj, template);
+        var list = b.workflows.map(function (w, i) {
+            var general = w.appliesWhen === null;
+            return { id: w.id, name: w.name, general: general, matched: !general && evalCondition(w.appliesWhen, ctx), order: i };
+        });
+        var rank = function (x) { return x.matched ? 0 : x.general ? 1 : 2; };
+        list.sort(function (a, b2) { return rank(a) - rank(b2) || a.order - b2.order; });
+        return list.map(function (x) { return { id: x.id, name: x.name, matched: x.matched, general: x.general }; });
+    }
+
+    /** 단계의 다음 화살표들 + 추천 여부. [{ to, toName, label, when, condText, recommended }] — 조건 없는 화살표는 recommended=false */
+    function nextOptions(workflow, stageId, caseObj, template) {
+        var w = normalizeWorkflow(workflow);
+        var st = w.stages.filter(function (s) { return s.id === stageId; })[0];
+        if (!st) return [];
+        var ctx = caseContext(caseObj, template);
+        return st.next.map(function (n) {
+            var target = w.stages.filter(function (s) { return s.id === n.to; })[0];
+            return { to: n.to, toName: target ? target.name : '(없는 단계)', label: n.label, when: n.when,
+                     condText: describeCondition(n.when), recommended: n.when !== null && evalCondition(n.when, ctx) };
+        });
+    }
+
+    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText) */
+    function previewForm(form, caseObj, template) {
+        return core().resolveTemplateText(str(form && form.content), caseObj, template);
+    }
+
+    /* ---------------- 공통 서식 불러오기 (어댑터 / 부패 방지 계층) ---------------- */
+
+    /** case-note 파일(공통 서식만 백업·전체 백업·템플릿) 또는 서식 배열 → [{sourceId, category, title, content}]
+     *  case-note 형식이 바뀌면 여기만 고친다 */
+    function formsFromCaseNote(parsed) {
+        var list;
+        if (Array.isArray(parsed)) list = parsed;
+        else if (isObj(parsed) && isObj(parsed.template) && Array.isArray(parsed.template.globalForms)) list = parsed.template.globalForms;
+        else if (isObj(parsed) && Array.isArray(parsed.globalForms)) list = parsed.globalForms;
+        else throw new Error('공통 서식(globalForms)이 들어 있는 사건 관리 노트 JSON 이 아닙니다.');
+        return list.filter(isObj).map(function (g) {
+            return { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
+        }).filter(function (g) { return g.title.trim() || g.content.trim(); });
+    }
+
+    /** 불러온 서식과 묶음의 서식 비교. 짝 찾기: sourceId 같음 → (없으면) 제목+내용 같음.
+     *  { added:[incoming], changed:[{ id, before, after }], same:N } */
+    function diffForms(bundle, incoming) {
+        var b = normalizeBundle(bundle);
+        var res = { added: [], changed: [], same: 0 };
+        arr(incoming).forEach(function (g) {
+            var hit = b.forms.filter(function (f) { return g.sourceId && f.sourceId === g.sourceId; })[0]
+                || b.forms.filter(function (f) { return f.title === g.title && f.content === g.content; })[0];
+            if (!hit) { res.added.push(g); return; }
+            if (hit.title === g.title && hit.content === g.content && hit.category === g.category) { res.same++; return; }
+            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content },
+                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId } });
+        });
+        return res;
+    }
+
+    /** diff 반영: 새 서식은 모두 추가, 바뀐 서식은 acceptIds 에 든 것만 교체. 새 묶음을 돌려줌(입력은 안 바꿈) */
+    function applyFormDiff(bundle, diff, acceptIds) {
+        var b = normalizeBundle(bundle);
+        var accept = arr(acceptIds);
+        arr(diff && diff.changed).forEach(function (ch) {
+            if (accept.indexOf(ch.id) === -1) return;
+            var f = b.forms.filter(function (x) { return x.id === ch.id; })[0];
+            if (f) { f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content; if (ch.after.sourceId) f.sourceId = ch.after.sourceId; }
+        });
+        arr(diff && diff.added).forEach(function (g) {
+            b.forms.push(normalizeForm({ sourceId: g.sourceId, category: g.category, title: g.title, content: g.content }));
+        });
+        return b;
+    }
+
+    /* ---------------- 내보내기 ---------------- */
+
+    function sameWorkflow(a, b) {
+        var strip = function (w) { var x = clone(w); delete x.rev; return JSON.stringify(x); };
+        return strip(a) === strip(b);
+    }
+
+    /** 내보낼 묶음: 불러왔을 때(previous)와 내용이 다른 워크플로는 rev +1. 새 워크플로는 rev 그대로(1) */
+    function prepareExport(bundle, previous, opts) {
+        var b = normalizeBundle(bundle);
+        var prev = previous ? normalizeBundle(previous) : { workflows: [] };
+        b.workflows.forEach(function (w) {
+            var old = prev.workflows.filter(function (x) { return x.id === w.id; })[0];
+            if (old && !sameWorkflow(old, w)) w.rev = Math.max(w.rev, old.rev) + 1;
+        });
+        b.exportedAt = (opts && opts.exportedAt) || formatNow();
+        return b;
+    }
+
+    function emptyBundle() { return normalizeBundle({}); }
+
+    /* ---------------- 흐름도 배치 (편집 도구·case-note 🧭 팝업 공용, 그리기는 각자) ---------------- */
+
+    /** 시작 단계에서 거리(BFS)로 줄을 나누고, 닿지 않는 단계는 맨 아래 줄. 위→아래.
+     *  { nodes:{ stageId:{x,y,w,h} }, edges:[{ from, to, label, when, d, lx, ly }], width, height }
+     *  d = SVG path, (lx,ly) = 화살표 글자 위치. 같은 줄은 곧게, 되돌아가는 화살표는 오른쪽으로 돌아감 */
+    function layoutGraph(workflow, opts) {
+        var w = normalizeWorkflow(workflow);
+        var NW = (opts && opts.nodeWidth) || 168, NH = (opts && opts.nodeHeight) || 46, GX = 36, GY = 74;
+        var byId = {};
+        w.stages.forEach(function (s) { byId[s.id] = s; });
+        var depth = {}, queue = [];
+        if (byId[w.startStageId]) { depth[w.startStageId] = 0; queue.push(w.startStageId); }
+        while (queue.length) {
+            var id = queue.shift();
+            byId[id].next.forEach(function (n) { if (depth[n.to] === undefined && byId[n.to]) { depth[n.to] = depth[id] + 1; queue.push(n.to); } });
+        }
+        var maxD = -1;
+        Object.keys(depth).forEach(function (k) { if (depth[k] > maxD) maxD = depth[k]; });
+        w.stages.forEach(function (s) { if (depth[s.id] === undefined) depth[s.id] = maxD + 1; });
+        var rows = {};
+        w.stages.forEach(function (s) { (rows[depth[s.id]] = rows[depth[s.id]] || []).push(s); });
+        var pos = {}, width = 0;
+        Object.keys(rows).forEach(function (d) { width = Math.max(width, rows[d].length * (NW + GX)); });
+        Object.keys(rows).forEach(function (d) {
+            var list = rows[d], rowW = list.length * (NW + GX) - GX, x0 = (width - GX - rowW) / 2 + 20;
+            list.forEach(function (s, i) { pos[s.id] = { x: x0 + i * (NW + GX), y: 20 + Number(d) * (NH + GY), w: NW, h: NH }; });
+        });
+        var edges = [];
+        w.stages.forEach(function (s) {
+            s.next.forEach(function (n) {
+                var a = pos[s.id], b = pos[n.to];
+                if (!a || !b) return;
+                var d, lx, ly;
+                if (b.y > a.y) {
+                    var x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y;
+                    d = 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + (y1 + 36) + ' ' + x2 + ',' + (y2 - 36) + ' ' + x2 + ',' + y2;
+                    lx = (x1 + x2) / 2; ly = (y1 + y2) / 2;
+                } else if (b.y === a.y) {
+                    var right = b.x > a.x;
+                    var hx1 = right ? a.x + a.w : a.x, hx2 = right ? b.x : b.x + b.w, hy = a.y + a.h / 2;
+                    d = 'M' + hx1 + ',' + hy + ' L' + hx2 + ',' + hy;
+                    lx = (hx1 + hx2) / 2; ly = hy - 6;
+                } else {
+                    var sx = a.x + a.w, sy = a.y + a.h / 2, tx = b.x + b.w, ty = b.y + b.h / 2, bend = Math.max(sx, tx) + 40;
+                    d = 'M' + sx + ',' + sy + ' C' + bend + ',' + sy + ' ' + bend + ',' + ty + ' ' + tx + ',' + ty;
+                    lx = bend - 10; ly = (sy + ty) / 2;
+                }
+                edges.push({ from: s.id, to: n.to, label: n.label, when: n.when, d: d, lx: lx, ly: ly });
+            });
+        });
+        return { nodes: pos, edges: edges, width: width + 20, height: 40 + Object.keys(rows).length * (NH + GY) - GY + 10 };
+    }
+
+    /* ---------------- case-note 연동 (🧭 팝업: 보기·넣기, docs/workflow.md 5·11절) ----------------
+     * 노트: template.workflowBundle(묶음 통째, 다시 불러오면 교체) · template.workflowNoStatusSuggest(상태 제안 안 함)
+     * 사건: case.workflow = { id, stageId }(stageId = 현재 위치, 빈 값 가능)
+     * 넣은 항목(체크 항목·일정·서식)에는 출처 wf = { wfId, stageId, key } — "넣음" 여부는 이 표시가 붙은 항목이
+     * 사건에 아직 있는지로 판단(항목을 지우면 넣음 표시도 사라짐). 정의는 사건에 복사하지 않는다. */
+
+    /** 워크플로 파일인지(case-note 📦 창의 자동 판별용). 노트 JSON(cases/template)과 구별 */
+    function isBundle(parsed) {
+        return isObj(parsed) && Array.isArray(parsed.workflows) && (parsed.format === FORMAT || (!parsed.format && !('cases' in parsed) && !('template' in parsed)));
+    }
+
+    /** 다시 불러오기 영향: 워크플로 새/바뀜/없어짐 + 사건 중 워크플로·현재 위치 단계를 잃는 건수 */
+    function bundleImpact(oldBundle, newBundle, cases) {
+        var oldB = isObj(oldBundle) ? normalizeBundle(oldBundle) : emptyBundle();
+        var nb = normalizeBundle(newBundle);
+        var res = { added: [], changed: [], removed: [], same: 0, casesLostWorkflow: 0, casesLostStage: 0, forms: nb.forms.length, workflows: nb.workflows.length };
+        nb.workflows.forEach(function (w) {
+            var o = oldB.workflows.filter(function (x) { return x.id === w.id; })[0];
+            if (!o) res.added.push(w.name);
+            else if (sameWorkflow(o, w) && o.rev === w.rev) res.same++;
+            else res.changed.push(w.name + (o.rev !== w.rev ? ' (rev ' + o.rev + '→' + w.rev + ')' : ''));
+        });
+        oldB.workflows.forEach(function (o) { if (!nb.workflows.some(function (w) { return w.id === o.id; })) res.removed.push(o.name); });
+        arr(cases).forEach(function (c) {
+            var cw = isObj(c) && isObj(c.workflow) ? c.workflow : null;
+            if (!cw || !cw.id) return;
+            var w = nb.workflows.filter(function (x) { return x.id === cw.id; })[0];
+            if (!w) res.casesLostWorkflow++;
+            else if (cw.stageId && !w.stages.some(function (s) { return s.id === cw.stageId; })) res.casesLostStage++;
+        });
+        return res;
+    }
+
+    /** 사건의 워크플로 상태. { workflow, stage(현재 위치), missingWorkflow, missingStage } */
+    function caseWorkflowState(bundle, caseObj) {
+        var cw = isObj(caseObj) && isObj(caseObj.workflow) ? caseObj.workflow : null;
+        var res = { workflow: null, stage: null, missingWorkflow: false, missingStage: false };
+        if (!cw || !cw.id) return res;
+        var b = isObj(bundle) ? normalizeBundle(bundle) : emptyBundle();
+        res.workflow = b.workflows.filter(function (w) { return w.id === cw.id; })[0] || null;
+        if (!res.workflow) { res.missingWorkflow = true; return res; }
+        if (cw.stageId) {
+            res.stage = res.workflow.stages.filter(function (s) { return s.id === cw.stageId; })[0] || null;
+            if (!res.stage) res.missingStage = true;
+        }
+        return res;
+    }
+
+    /** 사건에 이미 넣은 항목 key 목록(그 워크플로·단계에서 넣은 것, 사건에 아직 남아 있는 것만) */
+    function insertedKeys(caseObj, wfId, stageId) {
+        var c = isObj(caseObj) ? caseObj : {};
+        var out = {};
+        [arr(c.checklist), arr(c.schedules), arr(c.forms)].forEach(function (list) {
+            list.forEach(function (it) {
+                var p = isObj(it) && isObj(it.wf) ? it.wf : null;
+                if (p && p.wfId === wfId && p.stageId === stageId && p.key) out[p.key] = true;
+            });
+        });
+        return out;
+    }
+
+    function addDays(ymd, n) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(ymd));
+        var d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+        d.setDate(d.getDate() + n);
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+
+    /** 단계에서 넣을 수 있는 항목 목록(화면 표시용). today = 'YYYY-MM-DD'
+     *  [{ kind:'form'|'checklist'|'due'|'status', key, title, inserted, form?, text?, date?, value?, current? }] */
+    function stageItems(bundle, wfId, stageId, caseObj, today) {
+        var b = normalizeBundle(bundle);
+        var w = b.workflows.filter(function (x) { return x.id === wfId; })[0];
+        var st = w ? w.stages.filter(function (s) { return s.id === stageId; })[0] : null;
+        if (!st) return [];
+        var done = insertedKeys(caseObj, wfId, stageId);
+        var items = [];
+        st.formIds.forEach(function (fid) {
+            var f = b.forms.filter(function (x) { return x.id === fid; })[0];
+            if (f) items.push({ kind: 'form', key: 'form:' + fid, title: f.title || '(제목 없는 서식)', form: f, inserted: !!done['form:' + fid] });
+        });
+        st.checklist.forEach(function (t) { items.push({ kind: 'checklist', key: 'chk:' + t, title: t, text: t, inserted: !!done['chk:' + t] }); });
+        if (st.dueDays !== null) {
+            items.push({ kind: 'due', key: 'due', title: (st.name || '단계') + ' 기한', date: addDays(today, st.dueDays), days: st.dueDays, inserted: !!done.due });
+        }
+        if (st.suggestStatus) {
+            var cur = isObj(caseObj) ? str(caseObj.status) : '';
+            items.push({ kind: 'status', key: 'status', title: st.suggestStatus, value: st.suggestStatus, current: cur === st.suggestStatus, inserted: cur === st.suggestStatus });
+        }
+        return items;
+    }
+
+    /** [넣기] 한 항목 → 사건에 넣을 새 데이터 { target:'forms'|'checklist'|'schedules', item }.
+     *  서식은 그 순간의 사건 값으로 치환(DBCore.resolveTemplateText, 남은 {{…}} 는 그대로). 상태 제안은 대상 아님(null) */
+    function makeCaseItem(item, wfId, stageId, caseObj, template) {
+        var src = { wfId: wfId, stageId: stageId, key: item.key };
+        if (item.kind === 'form') {
+            return { target: 'forms', item: { id: uid('form'), title: item.form.title, content: previewForm(item.form, caseObj, template), wf: src } };
+        }
+        if (item.kind === 'checklist') return { target: 'checklist', item: { id: uid('chk'), text: item.text, done: false, date: '', wf: src } };
+        if (item.kind === 'due') return { target: 'schedules', item: { id: uid('sch'), date: item.date, title: item.title, memo: '', wf: src } };
+        return null;
+    }
+
+    /** 출처 표시(wf) → 단계 이름(꼬리표용). 묶음에 없으면 '' */
+    function sourceStageName(bundle, wfSrc) {
+        if (!isObj(bundle) || !isObj(wfSrc)) return '';
+        var w = arr(bundle.workflows).filter(function (x) { return isObj(x) && x.id === wfSrc.wfId; })[0];
+        var st = w ? arr(w.stages).filter(function (s) { return isObj(s) && s.id === wfSrc.stageId; })[0] : null;
+        return st ? str(st.name) : '';
+    }
+
+    return {
+        FORMAT: FORMAT, VERSION: VERSION,
+        normalizeCondition: normalizeCondition, evalCondition: evalCondition, describeCondition: describeCondition, caseContext: caseContext,
+        normalizeBundle: normalizeBundle, validateBundle: validateBundle, emptyBundle: emptyBundle,
+        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm,
+        formsFromCaseNote: formsFromCaseNote, diffForms: diffForms, applyFormDiff: applyFormDiff,
+        prepareExport: prepareExport, uid: uid,
+        layoutGraph: layoutGraph,
+        isBundle: isBundle, bundleImpact: bundleImpact, caseWorkflowState: caseWorkflowState, insertedKeys: insertedKeys,
+        stageItems: stageItems, makeCaseItem: makeCaseItem, sourceStageName: sourceStageName, addDays: addDays
+    };
+})();
+</script>
+
     <script>
 
         const STORAGE_KEY_B64 = 'CASE_NOTE_SINGLE_FILE_B64_V4';
@@ -3627,6 +4229,8 @@
                         const above = ['formEditorModal', 'globalFormsModal', 'templateModal', 'confirmModal']
                             .some(id => { const m = document.getElementById(id); return m && m.classList.contains('open'); });
                         if (!above) this.closeCaseFormsModal();
+                        const confirmOpen = document.getElementById('confirmModal').classList.contains('open');
+                        if (!confirmOpen) this.closeWorkflowModal();
                         this.closeFormEditorModal();
                         this.closeConfirmModal();
                         this.closeTemplateModal();
@@ -3895,7 +4499,10 @@
                     'caseScopeTabs',
                     'chargeFactListContainer',
                     'chargeFactEditorContainer',
-                    'dbErrorBannerMsg'
+                    'dbErrorBannerMsg',
+                    'workflowModalBody',
+                    'workflowBtnLabel',
+                    'tplWorkflowInfo'
                 ];
                 dynamicContainerIds.forEach(id => {
                     const node = clone.querySelector('#' + id);
@@ -4156,6 +4763,7 @@
                         html += `<div class="cal-event-row">
                             <span style="font-size:0.64rem; color:var(--text-muted); flex-shrink:0;">${this.escapeHtml(s.date)}</span>
                             <span class="cal-event-title" title="${this.escapeAttr(s.title)}">${this.escapeHtml(s.title)}</span>
+                            ${this.wfTagHtml(s)}
                             <button type="button" class="cal-event-del" onclick="app.removeCaseSchedule('${s.id}')">삭제</button>
                         </div>`;
                     });
@@ -5216,6 +5824,7 @@
                 this.autoLoadChargeForms();
                 this.renderDetailForms();
                 this.renderPeopleSummary();
+                this.renderWorkflowButton();
             },
 
             /**
@@ -5345,6 +5954,7 @@
                             </svg>
                         </button>
                         <input type="text" class="tile-text-input" value="${this.escapeAttr(item.text)}" oninput="app.editChecklistItemText(${idx}, this.value)">
+                        ${this.wfTagHtml(item)}
                         ${item.date ? `<span class="tile-date-badge">${this.escapeHtml(item.date)}</span>` : ''}
                         ${item.done ? '' : `<button type="button" class="star-btn ${this.isTodayItem(item) ? 'on' : ''}" onclick="app.toggleTaskToday('${current.id}', ${idx})" title="오늘 할 일로 지정/해제">${this.isTodayItem(item) ? '★' : '☆'}</button>`}
                         <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 4px;" onclick="app.moveChecklistItem(${idx}, -1)" title="위로">▲</button>
@@ -5479,6 +6089,7 @@
                         <div class="form-tile-card" onclick="app.openFormEditorModal(${idx})">
                             <div class="form-tile-top">
                                 <span class="form-tile-title">${icon} ${this.escapeHtml(f.title || '서식 ' + (idx + 1))}</span>
+                                ${this.wfTagHtml(f)}
                             </div>
                             <div style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 ${this.escapeHtml(previewLine)}
@@ -6519,6 +7130,7 @@
 
             renderTemplateModalContent() {
                 this.renderTemplateStatusOptions();
+                this.renderTemplateWorkflowInfo();
 
                 const chkList = document.getElementById('tplChecklistList');
                 const checklist = this.template.checklist || [];
@@ -6832,12 +7444,405 @@
                         fresh.customRoles = this.template.customRoles;
                         this.template.customRoles.forEach((r) => { fresh.personRoleFields[r.id] = this.template.personRoleFields[r.id] || []; });
                         fresh.importKeys = this.template.importKeys;
+                        // 불러온 워크플로 묶음·상태 제안 설정도 유지(편집 도구에서 온 별도 파일)
+                        if (this.template.workflowBundle) fresh.workflowBundle = this.template.workflowBundle;
+                        if (this.template.workflowNoStatusSuggest) fresh.workflowNoStatusSuggest = true;
                         this.template = DBCore.normalizeTemplate(fresh);
                         this.onStateChanged();
                         this.renderTemplateModalContent();
                         this.showToast('기본 템플릿이 초기화되었습니다.');
                     }
                 );
+            },
+
+            /* ======================================================================
+               🧭 사건 흐름(워크플로) — case-note 는 보기·넣기만 (docs/workflow.md 5·11절, ADR-0003)
+               규칙(추천·배치·넣을 항목 만들기)은 모두 WFCore(<script id="wf-core">). 편집은 workflow-builder.html.
+               ====================================================================== */
+            wfView: { stageId: '', choosing: false, preview: {} },
+
+            wfBundle() {
+                const b = this.template && this.template.workflowBundle;
+                return b && Array.isArray(b.workflows) ? b : null;
+            },
+
+            todayYmd() { return this.getFormattedNow().split(' ')[0]; },
+
+            /** 넣은 항목(체크 항목·일정·서식)의 출처 꼬리표 '🧭 단계명' */
+            wfTagHtml(item) {
+                if (!item || !item.wf) return '';
+                const name = WFCore.sourceStageName(this.wfBundle(), item.wf) || '워크플로';
+                return `<span class="wf-tag" title="워크플로에서 넣은 항목 (${this.escapeAttr(name)})">🧭 ${this.escapeHtml(name)}</span>`;
+            },
+
+            renderWorkflowButton() {
+                const el = document.getElementById('workflowBtnLabel');
+                const c = this.getCurrentCase();
+                if (!el || !c) return;
+                const st = WFCore.caseWorkflowState(this.wfBundle(), c);
+                let t = '워크플로';
+                if (st.missingWorkflow) t = '⚠ 워크플로 없음';
+                else if (st.workflow) t = st.workflow.name + (st.missingStage ? ' · ⚠ 단계 없음' : st.stage ? ' · ' + st.stage.name : '');
+                el.textContent = t;
+            },
+
+            openWorkflowModal() {
+                const c = this.getCurrentCase();
+                if (!c) return;
+                const st = WFCore.caseWorkflowState(this.wfBundle(), c);
+                this.wfView = {
+                    stageId: st.stage ? st.stage.id : (st.workflow ? st.workflow.startStageId : ''),
+                    choosing: !st.workflow,
+                    preview: {}
+                };
+                this.renderWorkflowModal();
+                document.getElementById('workflowModal').classList.add('open');
+            },
+
+            closeWorkflowModal() {
+                const m = document.getElementById('workflowModal');
+                if (m) m.classList.remove('open');
+            },
+
+            /** 팝업 안에서 데이터가 바뀐 뒤: 저장 + 사건 화면·팝업 다시 그리기 */
+            afterWorkflowChange(c) {
+                c.updatedAt = this.getFormattedNow();
+                const u = document.getElementById('detailUpdatedAt');
+                if (u) u.textContent = c.updatedAt;
+                this.onStateChanged();
+                this.renderDetailChecklist();
+                this.renderCaseCalendar();
+                this.renderDetailForms();
+                this.renderWorkflowButton();
+                this.renderWorkflowModal();
+            },
+
+            renderWorkflowModal() {
+                const box = document.getElementById('workflowModalBody');
+                const c = this.getCurrentCase();
+                if (!box || !c) return;
+                const bundle = this.wfBundle();
+                if (!bundle || !bundle.workflows.length) {
+                    box.innerHTML = `<div class="wf-warn">불러온 워크플로가 없습니다. 워크플로 편집 도구(<code>workflow-builder.html</code>)에서 내보낸 파일을 <b>📦 JSON 백업 → 🧭 워크플로 파일 불러오기</b>로 넣어 주세요.</div>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="app.closeWorkflowModal(); app.openBackupModal();">📦 JSON 백업 창 열기</button>`;
+                    return;
+                }
+                const st = WFCore.caseWorkflowState(bundle, c);
+                if (this.wfView.choosing || !st.workflow) {
+                    box.innerHTML = this.workflowChooserHtml(c, bundle, st);
+                    return;
+                }
+                const esc = (x) => this.escapeHtml(x);
+                const w = st.workflow;
+                const cur = st.stage ? st.stage.id : '';
+                const sel = w.stages.find(s => s.id === this.wfView.stageId) || st.stage || w.stages.find(s => s.id === w.startStageId) || w.stages[0];
+                // 추천 강조: 현재 위치가 있으면 그 단계의 조건 맞는 다음 단계, 없으면 시작 단계
+                const rec = {};
+                if (cur) WFCore.nextOptions(w, cur, c, this.template).forEach(o => { if (o.recommended) rec[o.to] = true; });
+                else if (w.startStageId) rec[w.startStageId] = true;
+
+                let html = `<div class="wf-head"><b style="font-size:0.95rem;">${esc(w.name)}</b><span class="wf-muted">rev ${w.rev}${w.memo ? ' · ' + esc(w.memo) : ''}</span>
+                    <span style="flex:1;"></span>
+                    <span class="wf-muted">📍 현재 위치: <b>${st.stage ? esc(st.stage.name) : '정하지 않음'}</b></span>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="app.startWorkflowChoose()">워크플로 바꾸기</button></div>`;
+                if (st.missingStage) {
+                    html += `<div class="wf-warn">⚠ 이 사건의 현재 위치 단계가 지금 워크플로(새 버전)에 없습니다. 아무 단계에서 [📍 여기쯤]을 눌러 다시 정하거나 <a href="javascript:void 0" onclick="app.setWorkflowStage('')">위치를 비우세요</a>.</div>`;
+                }
+                html += `<div class="wf-grid"><div><div class="wf-flow">${this.workflowFlowSvg(w, bundle, c, sel ? sel.id : '', cur, rec)}</div>
+                    <div class="wf-muted" style="margin-top:0.3rem;">단계를 누르면 오른쪽에 열립니다. 📍 = 현재 위치, 주황 = 추천(${cur ? '현재 위치에서 조건이 맞는 다음 단계' : '시작 단계'}), 점선 화살표 = 추천 조건 있음. 순서는 강제하지 않습니다.</div></div>
+                    <div>${sel ? this.workflowStagePanelHtml(w, bundle, c, sel, cur) : ''}</div></div>`;
+                box.innerHTML = html;
+            },
+
+            workflowChooserHtml(c, bundle, st) {
+                const esc = (x) => this.escapeHtml(x);
+                const curId = c.workflow ? c.workflow.id : '';
+                let html = '';
+                if (st.missingWorkflow) html += '<div class="wf-warn">⚠ 이 사건에 고른 워크플로가 지금 불러온 파일에 없습니다. 다른 워크플로를 고르거나 떼어내세요.</div>';
+                html += '<div class="wf-muted" style="margin-bottom:0.5rem;">이 사건에 쓸 워크플로를 고르세요. ⭐ = 사건 값(접수단서·죄명·관계인)이 추천 조건에 맞음. 언제든 바꾸거나 떼어낼 수 있습니다.</div>';
+                html += WFCore.recommendWorkflows(bundle, c, this.template).map(r => {
+                    const w = bundle.workflows.find(x => x.id === r.id) || {};
+                    const why = r.matched ? '조건 맞음' : r.general ? '조건 없음(항상 후보)' : '조건 안 맞음';
+                    return `<div class="wf-choice ${r.matched ? 'rec' : ''}"><div>
+                            <b>${r.matched ? '⭐ ' : ''}${esc(r.name)}</b> <span class="wf-muted">${why}${w.appliesWhen ? ' · ' + esc(WFCore.describeCondition(w.appliesWhen)) : ''}</span>
+                            ${w.memo ? `<div class="wf-muted">${esc(w.memo)}</div>` : ''}</div>
+                        <button type="button" class="btn ${r.matched ? 'btn-primary' : 'btn-secondary'} btn-sm" data-id="${this.escapeAttr(r.id)}" onclick="app.chooseWorkflow(this.getAttribute('data-id'))">${r.id === curId ? '계속 쓰기' : '고르기'}</button></div>`;
+                }).join('');
+                const btns = [];
+                if (st.workflow) btns.push('<button type="button" class="btn btn-secondary btn-sm" onclick="app.cancelWorkflowChoose()">취소</button>');
+                if (curId) btns.push('<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="app.detachWorkflow()">이 사건에서 워크플로 떼어내기</button>');
+                if (btns.length) html += `<div style="display:flex; gap:0.4rem; margin-top:0.6rem;">${btns.join('')}</div>`;
+                return html;
+            },
+
+            workflowFlowSvg(w, bundle, c, selId, curId, rec) {
+                const esc = (x) => this.escapeHtml(x);
+                const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+                const L = WFCore.layoutGraph(w);
+                const today = this.todayYmd();
+                let edges = '', labels = '', nodes = '';
+                L.edges.forEach(e => {
+                    const hot = curId && e.from === curId && rec[e.to];
+                    edges += `<path d="${e.d}" class="wfe${hot ? ' hot' : ''}${e.when ? ' cond' : ''}" marker-end="url(#${hot ? 'wfArrHot' : 'wfArr'})"/>`;
+                    const text = e.label || (e.when ? WFCore.describeCondition(e.when) : '');
+                    if (text) labels += `<text x="${e.lx}" y="${e.ly}" class="wfel${hot ? ' hot' : ''}">${esc(cut(text, 18))}</text>`;
+                });
+                w.stages.forEach(s => {
+                    const p = L.nodes[s.id];
+                    if (!p) return;
+                    const items = WFCore.stageItems(bundle, w.id, s.id, c, today).filter(i => i.kind !== 'status');
+                    const done = items.filter(i => i.inserted).length;
+                    const cls = 'wfn' + (s.id === selId ? ' sel' : '') + (s.id === curId ? ' cur' : '') + (rec[s.id] ? ' rec' : '');
+                    const title = (s.id === curId ? '📍 ' : s.id === w.startStageId ? '🚩 ' : '') + cut(s.name || '(이름 없음)', 12);
+                    const sub = items.length ? `넣음 ${done}/${items.length}` + (s.suggestStatus ? ' · ' + cut(s.suggestStatus, 8) : '') : (s.suggestStatus ? cut(s.suggestStatus, 14) : '항목 없음');
+                    nodes += `<g class="${cls}" data-id="${this.escapeAttr(s.id)}" onclick="app.selectWorkflowStage(this.getAttribute('data-id'))"><rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="9"/>`
+                        + `<text x="${p.x + p.w / 2}" y="${p.y + 19}" class="wfnt">${esc(title)}</text><text x="${p.x + p.w / 2}" y="${p.y + 36}" class="wfns">${esc(sub)}</text></g>`;
+                });
+                const W = L.width + 80;
+                return `<svg width="${W}" height="${L.height}" viewBox="0 0 ${W} ${L.height}">`
+                    + '<defs><marker id="wfArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#94a3b8"/></marker>'
+                    + '<marker id="wfArrHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker></defs>'
+                    + edges + nodes + labels + '</svg>';
+            },
+
+            workflowStagePanelHtml(w, bundle, c, sel, curId) {
+                const esc = (x) => this.escapeHtml(x);
+                const attr = (x) => this.escapeAttr(x);
+                const noSuggest = this.template.workflowNoStatusSuggest === true;
+                const items = WFCore.stageItems(bundle, w.id, sel.id, c, this.todayYmd());
+                const btn = (it, label) => it.inserted
+                    ? `<span class="wf-done">넣음 ✓</span><button type="button" class="btn btn-ghost btn-sm" data-key="${attr(it.key)}" onclick="app.insertWorkflowItem(this.getAttribute('data-key'))" title="하나 더 넣기">또 넣기</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm" data-key="${attr(it.key)}" onclick="app.insertWorkflowItem(this.getAttribute('data-key'))">${label || '넣기'}</button>`;
+                let html = `<div style="display:flex; align-items:center; gap:0.4rem; flex-wrap:wrap;">
+                    <h3 style="font-size:1rem; margin:0;">${sel.id === w.startStageId ? '🚩 ' : ''}${esc(sel.name || '(이름 없음)')}</h3><span style="flex:1;"></span>
+                    ${sel.id === curId
+                        ? '<span class="wf-done" style="color:#4338ca;">📍 현재 위치</span><button type="button" class="btn btn-ghost btn-sm" onclick="app.setWorkflowStage(\'\')">위치 비우기</button>'
+                        : `<button type="button" class="btn btn-secondary btn-sm" data-id="${attr(sel.id)}" onclick="app.setWorkflowStage(this.getAttribute('data-id'))" title="이 사건이 지금 이 단계쯤이라고 표시(흐름도 강조·다음 단계 추천 기준). 사건 상태와는 별개">📍 여기쯤</button>`}</div>`;
+                if (sel.memo) html += `<div class="wf-muted" style="white-space:pre-wrap; margin-top:0.3rem;">${esc(sel.memo)}</div>`;
+
+                const group = (title, list, row) => list.length ? `<div class="wf-group">${title}</div>` + list.map(row).join('') : '';
+                html += group('📄 서식 (넣으면 사건 서식함에 — 지금 사건 값으로 변수 치환)', items.filter(i => i.kind === 'form'), it => {
+                    const open = !!this.wfView.preview[it.key];
+                    return `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title" title="${attr(it.title)}">${esc(it.title)}</span>
+                        <button type="button" class="btn btn-ghost btn-sm" data-key="${attr(it.key)}" onclick="app.toggleWorkflowPreview(this.getAttribute('data-key'))">${open ? '접기' : '👁 미리보기'}</button>${btn(it)}</div>`
+                        + (open ? `<pre class="wf-preview">${esc(WFCore.previewForm(it.form, c, this.template))}</pre>` : '');
+                });
+                html += group('☑ 할 일 (넣으면 진행사항 체크보드에)', items.filter(i => i.kind === 'checklist'), it =>
+                    `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title" title="${attr(it.title)}">${esc(it.title)}</span>${btn(it)}</div>`);
+                html += group('📅 기한 (넣으면 사건 일정에)', items.filter(i => i.kind === 'due'), it =>
+                    `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title">${esc(it.title)} — ${esc(it.date)} <span class="wf-muted">(오늘 + ${it.days}일)</span></span>${btn(it)}</div>`);
+                if (!noSuggest) html += group('🔄 상태 제안', items.filter(i => i.kind === 'status'), it =>
+                    `<div class="wf-item ${it.current ? 'done' : ''}"><span class="wf-item-title">상태를 "${esc(it.value)}"(으)로</span>${it.current
+                        ? '<span class="wf-done">지금 상태</span>'
+                        : `<button type="button" class="btn btn-secondary btn-sm" data-key="${attr(it.key)}" onclick="app.insertWorkflowItem(this.getAttribute('data-key'))">상태 바꾸기…</button>`}</div>`);
+                const left = items.filter(i => i.kind !== 'status' && !i.inserted).length;
+                if (!items.length) html += '<div class="wf-muted" style="margin-top:0.6rem;">이 단계에는 넣을 항목이 없습니다.</div>';
+                else html += `<div style="margin-top:0.6rem;"><button type="button" class="btn btn-primary btn-sm" onclick="app.insertAllWorkflowItems()" ${left || (!noSuggest && items.some(i => i.kind === 'status' && !i.current)) ? '' : 'disabled'}>이 단계 전부 넣기${left ? ` (${left}개)` : ''}</button> <span class="wf-muted">이미 넣은 항목은 건너뜀</span></div>`;
+
+                const next = WFCore.nextOptions(w, sel.id, c, this.template);
+                if (next.length) {
+                    html += '<div class="wf-group">➡ 다음 단계 (⭐ = 이 사건 값으로 조건이 맞음)</div>' + next.map(o =>
+                        `<button type="button" class="wf-next ${o.recommended ? 'rec' : ''}" data-id="${attr(o.to)}" onclick="app.selectWorkflowStage(this.getAttribute('data-id'))">${o.recommended ? '⭐ ' : ''}${esc(o.toName)}${o.label ? ' · ' + esc(o.label) : ''}${o.when ? ` <span class="wf-muted">(${esc(o.condText)})</span>` : ''}</button>`).join('');
+                }
+                html += `<label class="wf-muted" style="display:flex; align-items:center; gap:0.3rem; margin-top:0.8rem; cursor:pointer;">
+                    <input type="checkbox" ${noSuggest ? 'checked' : ''} onchange="app.setWorkflowNoStatusSuggest(this.checked)"> 상태 제안 안 함 (노트 전체 설정)</label>`;
+                return html;
+            },
+
+            /** 지금 팝업이 보고 있는 사건·워크플로·단계 */
+            wfSelection() {
+                const c = this.getCurrentCase();
+                const bundle = this.wfBundle();
+                if (!c || !bundle) return null;
+                const st = WFCore.caseWorkflowState(bundle, c);
+                if (!st.workflow) return null;
+                const w = st.workflow;
+                const sel = w.stages.find(s => s.id === this.wfView.stageId) || st.stage || w.stages.find(s => s.id === w.startStageId) || w.stages[0];
+                return sel ? { c, bundle, w, sel } : null;
+            },
+
+            selectWorkflowStage(id) {
+                this.wfView.stageId = id;
+                this.wfView.preview = {};
+                this.renderWorkflowModal();
+            },
+
+            toggleWorkflowPreview(key) {
+                this.wfView.preview[key] = !this.wfView.preview[key];
+                this.renderWorkflowModal();
+            },
+
+            startWorkflowChoose() { this.wfView.choosing = true; this.renderWorkflowModal(); },
+            cancelWorkflowChoose() { this.wfView.choosing = false; this.renderWorkflowModal(); },
+
+            chooseWorkflow(id) {
+                const c = this.getCurrentCase();
+                const bundle = this.wfBundle();
+                const w = bundle && bundle.workflows.find(x => x.id === id);
+                if (!c || !w) return;
+                const same = c.workflow && c.workflow.id === id;
+                c.workflow = Object.assign({}, same ? c.workflow : {}, { id: id, stageId: same ? (c.workflow.stageId || '') : '' });
+                this.wfView = { stageId: c.workflow.stageId || w.startStageId, choosing: false, preview: {} };
+                this.afterWorkflowChange(c);
+            },
+
+            detachWorkflow() {
+                const c = this.getCurrentCase();
+                if (!c || !c.workflow) return;
+                this.openConfirmModal('워크플로 떼어내기', '이 사건에서 워크플로 선택과 현재 위치를 지웁니다. 이미 넣은 서식·할 일·일정은 그대로 남습니다. 계속할까요?', () => {
+                    delete c.workflow;
+                    this.wfView = { stageId: '', choosing: true, preview: {} };
+                    this.afterWorkflowChange(c);
+                });
+            },
+
+            setWorkflowStage(stageId) {
+                const c = this.getCurrentCase();
+                if (!c || !c.workflow) return;
+                c.workflow.stageId = stageId || '';
+                if (stageId) this.wfView.stageId = stageId;
+                this.afterWorkflowChange(c);
+            },
+
+            setWorkflowNoStatusSuggest(on) {
+                if (on) this.template.workflowNoStatusSuggest = true;
+                else delete this.template.workflowNoStatusSuggest;
+                this.onStateChanged();
+                this.renderWorkflowModal();
+            },
+
+            /** 항목 하나 [넣기]. 이미 넣은 것은 확인 후 하나 더. 상태 제안은 확인 창 */
+            insertWorkflowItem(key, force) {
+                const S = this.wfSelection();
+                if (!S) return;
+                const item = WFCore.stageItems(S.bundle, S.w.id, S.sel.id, S.c, this.todayYmd()).find(i => i.key === key);
+                if (!item) return;
+                if (item.kind === 'status') { this.offerWorkflowStatus(item.value); return; }
+                if (item.inserted && !force) {
+                    this.openConfirmModal('다시 넣기', `"${item.title}" 은(는) 이미 넣었습니다. 하나 더 넣을까요?`, () => this.insertWorkflowItem(key, true));
+                    return;
+                }
+                this.applyWorkflowItems(S, [item]);
+                this.showToast(`🧭 넣음: ${item.title}`);
+            },
+
+            insertAllWorkflowItems() {
+                const S = this.wfSelection();
+                if (!S) return;
+                const items = WFCore.stageItems(S.bundle, S.w.id, S.sel.id, S.c, this.todayYmd());
+                const todo = items.filter(i => i.kind !== 'status' && !i.inserted);
+                if (todo.length) {
+                    this.applyWorkflowItems(S, todo);
+                    this.showToast(`🧭 "${S.sel.name}" 단계 항목 ${todo.length}개를 넣었습니다.`);
+                }
+                const status = items.find(i => i.kind === 'status' && !i.current);
+                if (status && this.template.workflowNoStatusSuggest !== true) this.offerWorkflowStatus(status.value);
+            },
+
+            applyWorkflowItems(S, items) {
+                items.forEach(item => {
+                    const r = WFCore.makeCaseItem(item, S.w.id, S.sel.id, S.c, this.template);
+                    if (r) S.c[r.target].push(r.item);
+                });
+                this.afterWorkflowChange(S.c);
+            },
+
+            /** 상태 변경 '제안' — 확인해야만 바꿈(종결로 바뀌면 기존 '서식을 공통 보관함으로' 확인도 그대로 뜸) */
+            offerWorkflowStatus(value) {
+                const c = this.getCurrentCase();
+                if (!c || c.status === value) return;
+                const known = this.getStatusOptions().some(o => o.value === value);
+                this.openConfirmModal('🧭 상태 제안', `사건 상태를 "${c.status}" → "${value}"(으)로 바꿀까요?${known ? '' : ' (템플릿 설정의 상태 목록에 없는 이름입니다)'}`, () => {
+                    // 확인 창 콜백 안에서 또 확인 창(종결 시 서식 이동)이 뜰 수 있어 한 박자 늦춰 실행
+                    setTimeout(() => {
+                        this.updateCurrentCaseField('status', value);
+                        this.renderDetailStatusOptions(value);
+                        this.renderWorkflowModal();
+                        this.showToast(`상태를 "${value}"(으)로 바꿨습니다.`);
+                    }, 0);
+                });
+            },
+
+            /* --- 워크플로 파일 불러오기 (📦 JSON 창) — 노트에 통째로 저장/교체 --- */
+            importWorkflowJson(event) {
+                const input = event.target;
+                const file = input.files && input.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    let parsed;
+                    try {
+                        parsed = JSON.parse(String(e.target.result).replace(/^﻿/, ''));
+                    } catch (err) {
+                        this.showToast('JSON 파싱에 실패했습니다.');
+                        return;
+                    }
+                    this.importWorkflowBundle(parsed);
+                };
+                reader.readAsText(file, 'utf-8');
+                input.value = '';
+            },
+
+            importWorkflowBundle(parsed) {
+                if (!WFCore.isBundle(parsed)) {
+                    this.showToast('워크플로 파일이 아닙니다. workflow-builder.html 에서 내보낸 파일(워크플로_*.json)을 고르세요.');
+                    return;
+                }
+                const bundle = WFCore.normalizeBundle(parsed);
+                const im = WFCore.bundleImpact(this.wfBundle(), bundle, this.cases);
+                const errs = WFCore.validateBundle(bundle).filter(x => x.level === 'error').length;
+                const parts = [`워크플로 ${im.workflows}개 · 서식 ${im.forms}건`];
+                if (im.added.length) parts.push(`새로: ${im.added.join(', ')}`);
+                if (im.changed.length) parts.push(`바뀜: ${im.changed.join(', ')}`);
+                if (im.removed.length) parts.push(`없어짐: ${im.removed.join(', ')}`);
+                if (im.same) parts.push(`그대로 ${im.same}개`);
+                if (im.casesLostWorkflow) parts.push(`⚠ 쓰던 워크플로가 없어지는 사건 ${im.casesLostWorkflow}건`);
+                if (im.casesLostStage) parts.push(`⚠ 현재 위치 단계가 없어지는 사건 ${im.casesLostStage}건`);
+                if (errs) parts.push(`⚠ 파일 점검 오류 ${errs}건(편집 도구의 점검에서 확인)`);
+                const had = !!this.wfBundle();
+                const msg = parts.join(' / ') + (had
+                    ? '. 노트의 워크플로를 이 파일로 통째로 교체할까요? (사건에 이미 넣은 서식·할 일·일정은 그대로)'
+                    : '. 노트에 저장할까요?');
+                this.openConfirmModal('🧭 워크플로 불러오기', msg, () => {
+                    this.template.workflowBundle = bundle;
+                    this.onStateChanged();
+                    this.closeBackupModal();
+                    const tm = document.getElementById('templateModal');
+                    if (tm && tm.classList.contains('open')) this.renderTemplateWorkflowInfo();
+                    if (this.getCurrentCase()) {
+                        this.renderWorkflowButton();
+                        this.renderDetailChecklist();
+                        this.renderCaseCalendar();
+                        this.renderDetailForms();
+                    }
+                    this.showToast(`🧭 워크플로 ${im.workflows}개를 ${had ? '교체' : '저장'}했습니다. 사건 화면의 [🧭] 버튼으로 엽니다.`);
+                });
+            },
+
+            renderTemplateWorkflowInfo() {
+                const box = document.getElementById('tplWorkflowInfo');
+                if (!box) return;
+                const b = this.wfBundle();
+                if (!b) {
+                    box.innerHTML = '<div style="font-size:0.78rem; color:var(--text-muted);">불러온 워크플로가 없습니다.</div>';
+                    return;
+                }
+                const esc = (x) => this.escapeHtml(x);
+                const using = (id) => this.cases.filter(c => c.workflow && c.workflow.id === id).length;
+                box.innerHTML = `<div style="font-size:0.8rem; margin-bottom:0.4rem;">불러온 워크플로 <b>${b.workflows.length}개</b> · 서식 ${(b.forms || []).length}건${b.exportedAt ? ` · 파일 내보낸 때 ${esc(b.exportedAt)}` : ''}</div>`
+                    + b.workflows.map(w => `<div style="font-size:0.78rem; background:var(--bg-subtle); border:1px solid var(--border-light); border-radius:var(--radius-sm); padding:0.3rem 0.6rem; margin-bottom:0.25rem;">🧭 <b>${esc(w.name)}</b> <span style="color:var(--text-muted);">rev ${esc(w.rev)} · 단계 ${(w.stages || []).length}개 · 쓰는 사건 ${using(w.id)}건</span></div>`).join('')
+                    + '<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger); margin-top:0.3rem;" onclick="app.removeWorkflowBundle()">노트에서 워크플로 떼어내기</button>';
+            },
+
+            removeWorkflowBundle() {
+                if (!this.wfBundle()) return;
+                this.openConfirmModal('워크플로 떼어내기', '노트에 저장된 워크플로를 지웁니다. 사건에 넣은 서식·할 일·일정은 그대로이고, 사건별 워크플로 선택은 남아 있다가 같은 파일을 다시 불러오면 이어집니다. 계속할까요?', () => {
+                    delete this.template.workflowBundle;
+                    this.onStateChanged();
+                    this.renderTemplateWorkflowInfo();
+                    if (this.getCurrentCase()) this.renderWorkflowButton();
+                    this.showToast('노트에서 워크플로를 떼어냈습니다.');
+                });
             },
 
             /* ======================================================================
@@ -7366,6 +8371,8 @@
                         this.showToast('JSON 파싱에 실패했습니다.');
                         return;
                     }
+                    // 워크플로 파일이면 워크플로 불러오기로 (노트 JSON 과 섞지 않음)
+                    if (WFCore.isBundle(parsed)) { this.importWorkflowBundle(parsed); return; }
                     // 병합·덮어쓰기 규칙은 DBCore.applyShareJson 이 결정 (ADR-0001):
                     // 덮어쓰기 = 파일에 있는 섹션만 교체, 병합 = 추가만
                     const apply = () => {

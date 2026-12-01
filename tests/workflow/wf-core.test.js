@@ -24,6 +24,8 @@ const json = p => JSON.parse(read(p).replace(/^﻿/, ''));
 {
   const built = fs.existsSync(path.join(root, 'workflow-builder.html')) ? read('workflow-builder.html') : '';
   ok(built.includes(dbcore) && built.includes(wfcore) && built.includes(wfui), 'B0 workflow-builder.html 에 현재 db-core·wf-core·builder-ui 가 들어 있음 (아니면 python3 workflow-tools/build.py)');
+  const inNote = (note.match(/<script id="wf-core">\n([\s\S]*?)<\/script>/) || [])[1];
+  ok(inNote === wfcore, 'B0 case-note.html 의 <script id="wf-core"> 가 wf-core.js 와 같음 (아니면 python3 workflow-tools/build.py)');
   ok(!/\?\.|\?\?|catch \{/.test(wfcore + wfui), 'B0 wf-core·builder-ui 는 구형 브라우저 호환 문법만');
   ok(!/<(script|link|img|iframe)[^>]+(src|href)=["']?(https?:)?\/\//i.test(built) && !/url\(\s*['"]?(https?:)?\/\//i.test(built) && !/@import/i.test(built), 'B0 외부 자원 참조 없음(내부망 전용)');
 }
@@ -140,6 +142,67 @@ const sample = json('samples/workflow-sample.json');
   ok(again.workflows[0].rev === out.workflows[0].rev, 'W6 바뀐 게 없으면 rev 그대로');
   const fresh = W.prepareExport(W.normalizeBundle({ workflows: [{ name: '새것' }] }), prev);
   ok(fresh.workflows[0].rev === 1, 'W6 새 워크플로는 rev 1');
+}
+
+// ---- W7: 흐름도 배치(편집 도구·case-note 공용)
+{
+  const w = W.normalizeBundle(sample).workflows[0];
+  const L = W.layoutGraph(w);
+  const ys = id => L.nodes[id].y;
+  ok(Object.keys(L.nodes).length === w.stages.length && ys('st_recv') < ys('st_comp') && ys('st_comp') < ys('st_susq') && ys('st_susq') === ys('st_find'), 'W7 시작 단계에서 거리별로 줄(분기는 같은 줄)');
+  ok(L.edges.length === w.stages.reduce((n, s) => n + s.next.length, 0) && L.edges.every(e => /^M[\d.]+,[\d.]+ [CL]/.test(e.d)), 'W7 화살표마다 경로');
+  const back = L.edges.find(e => e.from === 'st_find' && e.to === 'st_susq');
+  ok(back && back.d.indexOf(' L') !== -1 && L.width > 0 && L.height > 0, 'W7 같은 줄 화살표는 곧게');
+  const lone = W.layoutGraph({ startStageId: 'a', stages: [{ id: 'a', next: [] }, { id: 'b', next: [{ to: 'a' }] }] });
+  ok(lone.nodes.b.y > lone.nodes.a.y && /C/.test(lone.edges[0].d), 'W7 닿지 않는 단계는 아래 줄, 되돌아가는 화살표는 돌아감');
+}
+
+// ---- W8: case-note 불러오기 — 파일 판별·교체 영향
+{
+  ok(W.isBundle(sample) && W.isBundle({ workflows: [] }) && !W.isBundle(json('samples/case-note-sample.json')) && !W.isBundle({ format: 'x', workflows: [] }) && !W.isBundle(null), 'W8 워크플로 파일 판별(노트 JSON 과 구별)');
+  const first = W.bundleImpact(null, sample, []);
+  ok(first.added.length === 2 && first.workflows === 2 && first.forms === 9, 'W8 처음 불러오기: 새로 2개');
+  const nb = clone(sample);
+  nb.workflows[0].stages = nb.workflows[0].stages.filter(s => s.id !== 'st_find');
+  nb.workflows[0].stages.forEach(s => { s.next = s.next.filter(n => n.to !== 'st_find'); });
+  nb.workflows[0].rev = 2;
+  nb.workflows.pop();
+  const cases = [{ workflow: { id: 'wf_complaint', stageId: 'st_find' } }, { workflow: { id: 'wf_cognize', stageId: '' } }, { workflow: { id: 'wf_complaint', stageId: 'st_recv' } }, {}];
+  const im = W.bundleImpact(sample, nb, cases);
+  ok(im.changed.length === 1 && /rev 1→2/.test(im.changed[0]) && im.removed.length === 1 && im.same === 0, 'W8 바뀜(rev 표시)·없어짐');
+  ok(im.casesLostWorkflow === 1 && im.casesLostStage === 1, 'W8 워크플로를 잃는 사건 1, 현재 위치 단계를 잃는 사건 1');
+  ok(W.bundleImpact(sample, sample, cases).same === 2, 'W8 그대로');
+}
+
+// ---- W9: 🧭 팝업 — 사건 상태·넣을 항목·넣기
+{
+  const c = clone(caseOf('2026-000101'));
+  ok(W.caseWorkflowState(sample, c).workflow === null, 'W9 워크플로 안 고른 사건');
+  c.workflow = { id: 'wf_complaint', stageId: 'st_gone' };
+  const st = W.caseWorkflowState(sample, c);
+  ok(st.workflow.id === 'wf_complaint' && st.stage === null && st.missingStage, 'W9 없는 현재 위치 단계 알림');
+  ok(W.caseWorkflowState(sample, { workflow: { id: 'nope' } }).missingWorkflow, 'W9 없는 워크플로 알림');
+
+  const items = W.stageItems(sample, 'wf_complaint', 'st_recv', c, '2026-12-30');
+  ok(items.map(i => i.kind).join() === 'form,checklist,checklist,due,status' && items.every(i => !i.inserted || i.kind === 'status'), 'W9 단계 항목: 서식·할 일·기한·상태 제안');
+  const due = items.find(i => i.kind === 'due');
+  ok(due.date === '2027-01-02' && due.title === '접수 기한', 'W9 기한 = 오늘 + N일(해 넘김), 제목 = 단계명 기한');
+  ok(items.find(i => i.kind === 'status').current === (c.status === '수사중'), 'W9 상태 제안: 지금 상태와 같은지');
+
+  const form = W.makeCaseItem(items[0], 'wf_complaint', 'st_recv', c, T);
+  ok(form.target === 'forms' && form.item.content === W.previewForm(items[0].form, c, T) && form.item.wf.key === items[0].key, 'W9 서식 넣기 = 지금 사건 값으로 치환 + 출처');
+  const chk = W.makeCaseItem(items[1], 'wf_complaint', 'st_recv', c, T), sch = W.makeCaseItem(due, 'wf_complaint', 'st_recv', c, T);
+  ok(chk.target === 'checklist' && chk.item.done === false && sch.target === 'schedules' && sch.item.date === '2027-01-02', 'W9 할 일 → 체크보드, 기한 → 일정');
+  ok(W.makeCaseItem(items[4], 'wf_complaint', 'st_recv', c, T) === null, 'W9 상태 제안은 넣기 대상 아님');
+
+  c.forms.push(form.item); c.checklist.push(chk.item); c.schedules.push(sch.item);
+  const after = W.stageItems(sample, 'wf_complaint', 'st_recv', c, '2026-12-30');
+  ok(after[0].inserted && after[1].inserted && !after[2].inserted && after[3].inserted, 'W9 넣은 항목은 넣음 표시');
+  ok(!W.stageItems(sample, 'wf_complaint', 'st_comp', c, '2026-12-30').some(i => i.inserted && i.kind !== 'status'), 'W9 다른 단계에는 영향 없음');
+  c.checklist = c.checklist.filter(x => x.id !== chk.item.id);
+  ok(!W.stageItems(sample, 'wf_complaint', 'st_recv', c, '2026-12-30')[1].inserted, 'W9 넣은 항목을 지우면 넣음 표시도 사라짐');
+  ok(W.sourceStageName(sample, form.item.wf) === '접수' && W.sourceStageName(null, form.item.wf) === '' && W.sourceStageName(sample, { wfId: 'x' }) === '', 'W9 꼬리표 단계 이름');
+  ok(W.stageItems(sample, 'wf_complaint', 'nope', c, '2026-12-30').length === 0, 'W9 없는 단계는 빈 목록');
 }
 
 finish();
