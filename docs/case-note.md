@@ -312,6 +312,7 @@ ddayTrackers = [{id,title,date}]             // 최상위 DB 필드. 메인 화�
 5. 검증 시 기억: 샘플 데이터는 첫 로드 때 `getInitialSampleCases()` 로 생성. 저장소의 `case-note.html` 은 `#embedded-db-b64` 가 비어 있음(사용자가 쓰던 저장본은 데이터가 들어 있음).
 
 ## 7. 이력(요약)
+- (2026-12-01, 2차) 🧾 **한글 표 서식**: 서식 칸에 한글 표를 붙여넣으면 원문 HTML 그대로 보관(`kind:'hwp'`), 표 미리보기(sandbox iframe), 복사 시 숨은 데이터까지 값 채움, 사건엔 원본을 가리키기만(`ref`, 원본이 없어지기 전 `pinHwpForms` 로 고정). 상세 `docs/rich-forms.md` 5절.
 - (2026-12-01) 🧭 사건 흐름(워크플로) 연동: 📦 창 [🧭 워크플로 파일 불러오기](`template.workflowBundle`, 통째 교체), 사건 화면 [🧭] 팝업(고르기·흐름도·항목별 넣기·📍 현재 위치 `case.workflow`·상태 제안·"상태 제안 안 함" `template.workflowNoStatusSuggest`), 넣은 항목 출처 `wf` + `🧭 단계명` 꼬리표, 템플릿 설정 5번. `<script id="wf-core">` 는 `workflow-tools/build.py` 가 복사(직접 수정 금지). 상세 `docs/workflow.md` 11절.
 - (2026-12-01) 외부 목록: 접수단서를 사건공통 필드 `접수단서` 에도 저장(8절 12, 워크플로 선행 작업).
 - (2026-11-30, 3차) 상세 배치 변경(1열 일정+메모, 2열 체크보드+범죄사실, 3열 참고사항+관계인), 서식 퀵 런처 → [📝 서식·양식] 팝업, 외부 목록 제목은 불러온 값으로 교체, 공통 서식 보관함만 JSON 백업(16절).

@@ -205,4 +205,25 @@ const sample = json('samples/workflow-sample.json');
   ok(W.stageItems(sample, 'wf_complaint', 'nope', c, '2026-12-30').length === 0, 'W9 없는 단계는 빈 목록');
 }
 
+// ---- W10: 한글(HWP) 표 서식 — 가져오기·비교·사건에 넣기(원본 가리킴)·미리보기
+{
+  const H = '<table><tr><td>{{사건번호}}</td></tr></table><!--<D>{{사건번호}}</D>-->';
+  const from = W.formsFromCaseNote({ template: { globalForms: [{ id: 'g1', title: '표', content: '{{사건번호}}', kind: 'hwp', html: H }, { id: 'g2', title: '글', content: 'x' }] } });
+  ok(from[0].kind === 'hwp' && from[0].html === H && !('kind' in from[1]), 'W10 공통 서식 가져오기: 한글 표 원문 포함');
+  const b = W.applyFormDiff(W.emptyBundle(), W.diffForms(W.emptyBundle(), from), []);
+  const f = b.forms.find(x => x.sourceId === 'g1');
+  ok(W.isHwp(f) && W.normalizeBundle(b).forms.find(x => x.sourceId === 'g1').html === H, 'W10 묶음에 보관(정규화해도 유지)');
+  const changed = clone(from); changed[0].html = H.replace('<td>', '<td class="x">');
+  const d = W.diffForms(b, changed);
+  ok(d.changed.length === 1 && d.same === 1, 'W10 글자는 같고 표 원문만 바뀌어도 "바뀜"');
+  ok(W.applyFormDiff(b, d, [d.changed[0].id]).forms.find(x => x.id === f.id).html.includes('class="x"'), 'W10 고르면 표 원문도 교체');
+  const wfb = { forms: b.forms, workflows: [{ id: 'w', stages: [{ id: 's', formIds: [f.id] }] }] };
+  const c = clone(caseOf('2026-000101'));
+  const item = W.stageItems(wfb, 'w', 's', c, '2026-12-01')[0];
+  const made = W.makeCaseItem(item, 'w', 's', c, T);
+  ok(made.item.kind === 'hwp' && !made.item.html && made.item.ref.wfFormId === f.id && made.item.ref.globalId === 'g1' && made.item.content === '{{사건번호}}', 'W10 사건엔 원본을 가리키기만(크기), 글자는 원문');
+  const pv = W.previewHwpHtml(f, c, T);
+  ok(pv.includes('<td>2026-000101</td>') && pv.includes('<D>2026-000101</D>') && W.previewHwpHtml(f, null, T) === H && W.previewHwpHtml({ content: 'x' }, c, T) === '', 'W10 미리보기: 사건 값 채움(없으면 원문)');
+}
+
 finish();

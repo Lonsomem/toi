@@ -128,6 +128,7 @@ var UI = (function () {
             html += d.changed.map(function (ch) {
                 return '<label class="diff-row"><input type="checkbox" class="diffAccept" value="' + esc(ch.id) + '" checked> <b>' + esc(ch.before.title) + '</b>'
                     + (ch.before.title !== ch.after.title ? ' → <b>' + esc(ch.after.title) + '</b>' : '')
+                    + (ch.before.html !== ch.after.html ? ' <span class="muted">(🧾 한글 표 서식 내용 바뀜)</span>' : '')
                     + '<details><summary>내용 비교</summary><div class="diff-cols"><pre>' + esc(ch.before.content) + '</pre><pre>' + esc(ch.after.content) + '</pre></div></details></label>';
             }).join('');
         }
@@ -520,8 +521,13 @@ var UI = (function () {
         var box = $('preview'), f = formById(state.previewFormId);
         if (!f) { box.innerHTML = '<div class="muted">서식 이름을 누르면 여기에 보입니다.</div>'; return; }
         var c = testCase();
+        var head = '<div class="prev-title">' + (WFCore.isHwp(f) ? '🧾 ' : '') + esc(f.title) + ' <span class="muted">' + esc(f.category) + (WFCore.isHwp(f) ? ' · 한글 표 서식' : '') + (c ? ' · 시험 사건 ' + esc(c.caseNumber) + ' 값으로 채움' : ' · 원문(시험 사건을 불러오면 값이 채워짐)') + '</span></div>';
+        if (WFCore.isHwp(f)) {
+            box.innerHTML = head + '<iframe class="hwp-frame" sandbox="" srcdoc="' + esc(WFCore.previewHwpHtml(f, c, c ? state.test.db.template : null)) + '"></iframe>';
+            return;
+        }
         var text = c ? WFCore.previewForm(f, c, state.test.db.template) : f.content;
-        box.innerHTML = '<div class="prev-title">' + esc(f.title) + ' <span class="muted">' + esc(f.category) + (c ? ' · 시험 사건 ' + esc(c.caseNumber) + ' 값으로 채움' : ' · 원문(시험 사건을 불러오면 값이 채워짐)') + '</span></div><pre>' + esc(text) + '</pre>';
+        box.innerHTML = head + '<pre>' + esc(text) + '</pre>';
     }
 
     function init() {

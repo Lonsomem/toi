@@ -276,9 +276,18 @@ var WFCore = (function () {
         });
     }
 
-    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText) */
+    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText). 한글 표 서식은 글자만 */
     function previewForm(form, caseObj, template) {
         return core().resolveTemplateText(str(form && form.content), caseObj, template);
+    }
+
+    function isHwp(form) { return isObj(form) && form.kind === 'hwp' && typeof form.html === 'string' && !!form.html; }
+
+    /** 한글 표 서식 미리보기용 HTML(iframe sandbox 에 넣을 것): 사건이 있으면 값을 채움(DBCore.resolveHwpHtml) */
+    function previewHwpHtml(form, caseObj, template) {
+        if (!isHwp(form)) return '';
+        var D = core();
+        return D.hwpPreviewHtml(caseObj ? D.resolveHwpHtml(form.html, caseObj, template) : form.html);
     }
 
     /* ---------------- 공통 서식 불러오기 (어댑터 / 부패 방지 계층) ---------------- */
@@ -292,8 +301,10 @@ var WFCore = (function () {
         else if (isObj(parsed) && Array.isArray(parsed.globalForms)) list = parsed.globalForms;
         else throw new Error('공통 서식(globalForms)이 들어 있는 사건 관리 노트 JSON 이 아닙니다.');
         return list.filter(isObj).map(function (g) {
-            return { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
-        }).filter(function (g) { return g.title.trim() || g.content.trim(); });
+            var x = { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
+            if (g.kind === 'hwp' && typeof g.html === 'string' && g.html) { x.kind = 'hwp'; x.html = g.html; }   // 한글 표 서식(docs/rich-forms.md)
+            return x;
+        }).filter(function (g) { return g.title.trim() || g.content.trim() || g.html; });
     }
 
     /** 불러온 서식과 묶음의 서식 비교. 짝 찾기: sourceId 같음 → (없으면) 제목+내용 같음.
@@ -305,9 +316,9 @@ var WFCore = (function () {
             var hit = b.forms.filter(function (f) { return g.sourceId && f.sourceId === g.sourceId; })[0]
                 || b.forms.filter(function (f) { return f.title === g.title && f.content === g.content; })[0];
             if (!hit) { res.added.push(g); return; }
-            if (hit.title === g.title && hit.content === g.content && hit.category === g.category) { res.same++; return; }
-            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content },
-                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId } });
+            if (hit.title === g.title && hit.content === g.content && hit.category === g.category && str(hit.html) === str(g.html)) { res.same++; return; }
+            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content, kind: hit.kind, html: hit.html },
+                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId, kind: g.kind, html: g.html } });
         });
         return res;
     }
@@ -319,10 +330,16 @@ var WFCore = (function () {
         arr(diff && diff.changed).forEach(function (ch) {
             if (accept.indexOf(ch.id) === -1) return;
             var f = b.forms.filter(function (x) { return x.id === ch.id; })[0];
-            if (f) { f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content; if (ch.after.sourceId) f.sourceId = ch.after.sourceId; }
+            if (f) {
+                f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content;
+                if (ch.after.sourceId) f.sourceId = ch.after.sourceId;
+                if (ch.after.kind === 'hwp' && ch.after.html) { f.kind = 'hwp'; f.html = ch.after.html; } else { delete f.kind; delete f.html; }
+            }
         });
         arr(diff && diff.added).forEach(function (g) {
-            b.forms.push(normalizeForm({ sourceId: g.sourceId, category: g.category, title: g.title, content: g.content }));
+            var nf = { sourceId: g.sourceId, category: g.category, title: g.title, content: g.content };
+            if (g.kind === 'hwp' && g.html) { nf.kind = 'hwp'; nf.html = g.html; }
+            b.forms.push(normalizeForm(nf));
         });
         return b;
     }
@@ -498,6 +515,10 @@ var WFCore = (function () {
     function makeCaseItem(item, wfId, stageId, caseObj, template) {
         var src = { wfId: wfId, stageId: stageId, key: item.key };
         if (item.kind === 'form') {
+            if (isHwp(item.form)) {   // 한글 표 서식: 사건엔 원본을 가리키기만(크기), 복사할 때 그 사건 값으로 채움
+                return { target: 'forms', item: { id: uid('form'), title: item.form.title, content: item.form.content, kind: 'hwp',
+                         ref: { wfFormId: item.form.id, globalId: item.form.sourceId }, wf: src } };
+            }
             return { target: 'forms', item: { id: uid('form'), title: item.form.title, content: previewForm(item.form, caseObj, template), wf: src } };
         }
         if (item.kind === 'checklist') return { target: 'checklist', item: { id: uid('chk'), text: item.text, done: false, date: '', wf: src } };
@@ -517,7 +538,7 @@ var WFCore = (function () {
         FORMAT: FORMAT, VERSION: VERSION,
         normalizeCondition: normalizeCondition, evalCondition: evalCondition, describeCondition: describeCondition, caseContext: caseContext,
         normalizeBundle: normalizeBundle, validateBundle: validateBundle, emptyBundle: emptyBundle,
-        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm,
+        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm, previewHwpHtml: previewHwpHtml, isHwp: isHwp,
         formsFromCaseNote: formsFromCaseNote, diffForms: diffForms, applyFormDiff: applyFormDiff,
         prepareExport: prepareExport, uid: uid,
         layoutGraph: layoutGraph,

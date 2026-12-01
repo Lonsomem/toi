@@ -398,4 +398,37 @@ ok(!/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|https?:\/\//.t
   ok(!('workflowBundle' in D.toShareJson({ template: t2, cases: [] }, { scope: 'globalForms' }).template), 'S12 공통 서식만 백업에는 묶음 없음');
 }
 
+// ---- S13: 한글(HWP) 표 서식 — 원문 보관·원본 가리키기·고정·치환(주석 안까지) (docs/rich-forms.md)
+{
+  const HWP = '<html><head><style><!-- P.a{} --></style></head><body><!--StartFragment--><!--<HWPDATA><CHAR>{{사건번호}}</CHAR><CHAR>{{피고소인.이름}}</CHAR></HWPDATA>--><table><tr><td onclick="x()">{{사건번호}}<img src="file:///a.png"></td><td>{{피고소인.주소}}</td></tr></table><!--EndFragment--></body></html>';
+  const t = D.normalizeTemplate({ globalForms: [{ id: 'g1', title: '표', content: '{{사건번호}}', kind: 'hwp', html: HWP }, { id: 'g2', kind: 'hwp', title: '깨짐' }] });
+  ok(D.isHwpForm(t.globalForms[0]) && !D.isHwpForm(t.globalForms[1]) && !('html' in t.globalForms[1]), 'S13 원문 없는 한글 표 서식은 글자 서식으로');
+  const ref = D.caseFormFromGlobal(t.globalForms[0]);
+  ok(ref.kind === 'hwp' && !ref.html && ref.ref.globalId === 'g1' && ref.content === '{{사건번호}}', 'S13 사건엔 원본을 가리키기만(원문 복사 안 함)');
+  ok(!('kind' in D.caseFormFromGlobal({ id: 'x', title: 'a', content: 'b' })), 'S13 글자 서식은 그대로 복사');
+  const c = D.normalizeCase({ caseNumber: '2026-000001', forms: [ref, { kind: 'hwp', ref: {} }], people: [
+    { role: 'accused', fieldValues: { pf_acc_name: '홍<길>동&', pf_acc_address: '서울\n가상로 1' } }] }, t, NOW);
+  ok(c.forms[0].ref.globalId === 'g1' && !D.isHwpForm(c.forms[1]), 'S13 정규화: 가리킴 유지, 빈 가리킴은 글자 서식');
+  ok(D.hwpFormHtml(c.forms[0], t) === HWP && D.hwpFormHtml(c.forms[0], D.normalizeTemplate({})) === '', 'S13 원문 찾기(공통 서식), 없으면 빈 값');
+  const tw = Object.assign({}, t, { workflowBundle: { forms: [{ id: 'w1', kind: 'hwp', html: 'WF' }] } });
+  ok(D.hwpFormHtml({ kind: 'hwp', ref: { wfFormId: 'w1', globalId: 'g1' } }, tw) === 'WF', 'S13 워크플로 서식 먼저, 없으면 공통 서식');
+
+  const r = D.resolveHwpHtml(HWP, c, t);
+  ok(r.includes('<CHAR>2026-000001</CHAR><CHAR>홍&lt;길&gt;동&amp;</CHAR>'), 'S13 주석 안(한글 자체 데이터)까지 치환, 태그 형식이면 값의 <>& 바꿈: ' + r);
+  ok(r.includes('<td onclick="x()">2026-000001') && r.includes('<td>서울 가상로 1</td>'), 'S13 보이는 HTML 도 치환, 줄바꿈은 공백');
+  ok(D.resolveHwpHtml('<!--plain {{사건번호}}-->', { caseNumber: 'a--b<c', people: [] }, t) === '<!--plain a- -b<c-->', 'S13 태그 없는 주석: 값 그대로(주석 끝 표시 -- 만 피함)');
+  const pv = D.hwpPreviewHtml(r);
+  ok(!/<img|onclick/i.test(pv) && pv.includes('<table>'), 'S13 미리보기용: 이미지·이벤트 속성 제거');
+
+  const cases = [clone(c)];
+  const after = Object.assign({}, t, { globalForms: [] });
+  ok(D.pinHwpForms(cases, t, after) === 1 && cases[0].forms[0].html === HWP && !cases[0].forms[0].ref, 'S13 원본이 없어지기 전 사건 서식에 원문 고정');
+  ok(D.pinHwpForms([clone(c)], t, t) === 0, 'S13 원본이 남으면 고정 안 함');
+  const db = D.normalizeDB({ template: t, cases: [c] }, { now: NOW });
+  const out = D.applyShareJson(db, { version: 1, template: { globalForms: [] } }, 'replace', { now: NOW }).db;
+  ok(out.cases[0].forms[0].html === HWP, 'S13 공유 JSON 덮어쓰기로 공통 서식이 바뀌어도 남는 사건은 원문 고정');
+  const two = Object.assign({}, c, { people: c.people.concat([D.normalizeCase({ people: [{ role: 'accused', fieldValues: { pf_acc_name: '김' } }] }, t, NOW).people.find(p => p.role === 'accused')]) });
+  ok(D.resolveTemplateText('{{#피고소인}}{{이름}}{{/피고소인}}', two, t, { escape: x => '[' + x + ']', joiner: '|' }) === '[홍<길>동&]|[김]', 'S13 resolveTemplateText escape·joiner 옵션');
+}
+
 finish();
