@@ -48,10 +48,11 @@
   <h2>3단계: 다시 한글로 — 이 버튼을 누르고 한글 새 문서에 Ctrl+V</h2>
   <div class="card">
     <button class="primary" onclick="copyBack(false)">📋 받은 그대로 복사</button>
+    <button onclick="copyBack('light')">📋 꾸밈 유지 정리로 복사</button>
     <button onclick="copyBack(true)">📋 정리한 HTML 로 복사</button>
     <span class="muted" id="copyMsg"></span>
     <div class="muted" style="margin-top:0.4rem;">
-      '받은 그대로' = 한글이 준 HTML 전체. '정리한 HTML' = 표·글자만 남기고 꾸밈을 줄인 것(서식 편집기에 실제로 저장하게 될 모양에 가까움).<br>
+      '받은 그대로' = 한글이 준 HTML 전체. '꾸밈 유지 정리' = 머리말(head)·주석·이미지만 빼고 칸 너비·테두리·글꼴 꾸밈은 남긴 것. '정리한 HTML' = 표·글자만 남기고 꾸밈까지 뺀 것(2026-12-01 시험: 한글에 표로 안 들어감).<br>
       한글에 붙였을 때 <b>표로 들어오는지</b>, 칸 너비·테두리·글꼴이 어떤지 봐 주세요.
     </div>
   </div>
@@ -65,6 +66,17 @@
 var got = { html: '', text: '' };
 
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+/** 꾸밈 유지 정리: 머리말(head 안의 style 은 본문 앞으로 옮김)·주석·스크립트·이미지만 제거, 본문 속성은 그대로 */
+function lightHtml(html) {
+  var doc = new DOMParser().parseFromString(html, 'text/html');
+  var styles = Array.prototype.slice.call(doc.querySelectorAll('head style')).map(function (s) { return '<style>' + s.textContent + '</style>'; }).join('');
+  Array.prototype.slice.call(doc.body.querySelectorAll('script,img,object,iframe,link,meta')).forEach(function (n) { n.remove(); });
+  var w = doc.createTreeWalker(doc.body, 128, null, false), cm = [];
+  while (w.nextNode()) cm.push(w.currentNode);
+  cm.forEach(function (n) { n.remove(); });
+  return '<html><head><meta charset="utf-8">' + styles + '</head><body>' + doc.body.innerHTML + '</body></html>';
+}
 
 /** 표·글자만 남기는 정리(스크립트·스타일·주석·이미지 바깥 참조 제거, 표 구조와 병합 칸만 유지) */
 function cleanHtml(html) {
@@ -116,7 +128,7 @@ document.getElementById('pasteBox').addEventListener('paste', function (e) {
   } else {
     html += row('{{변수}}', '<span class="muted">없음 (표 칸에 {{사건번호}} 를 적고 다시 해 보면 확인 가능)</span>');
   }
-  html += row('정리 후 크기', got.html ? cleanHtml(got.html).length.toLocaleString() + '자' : '-');
+  html += row('크기: 받은 그대로 / 꾸밈 유지 / 정리', got.html ? got.html.length.toLocaleString() + '자 / ' + lightHtml(got.html).length.toLocaleString() + '자 / ' + cleanHtml(got.html).length.toLocaleString() + '자' : '-');
   document.getElementById('summary').innerHTML = html;
   document.getElementById('preview').innerHTML = got.html ? cleanHtml(got.html) : '<pre>' + esc(got.text) + '</pre>';
   document.getElementById('rawHtml').textContent = got.html.length > 20000 ? got.html.slice(0, 20000) + '\n… (이하 생략)' : got.html;
@@ -129,7 +141,7 @@ document.getElementById('pasteBox').addEventListener('paste', function (e) {
 /** 선택한 HTML 을 text/html + text/plain 으로 클립보드에 넣음(구형 브라우저도 되는 copy 이벤트 방식) */
 function copyBack(clean) {
   if (!got.html && !got.text) return;
-  var html = clean ? cleanHtml(got.html) : got.html;
+  var html = clean === 'light' ? lightHtml(got.html) : clean ? cleanHtml(got.html) : got.html;
   var onCopy = function (e) {
     e.preventDefault();
     if (html) e.clipboardData.setData('text/html', html);
