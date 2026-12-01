@@ -141,4 +141,3 @@ Q1 새 파일+JSON, 연동은 2단계 / Q2 단계+분기 / Q3 단계 = 서식+�
 - **이번에 안 한 것**(Q16, roadmap): 사건 목록의 현재 단계 열, 단계별 필터, 메인 통계.
 - **테스트**: `node tests/workflow/wf-core.test.js`(B0 case-note 사본 일치, W7 배치, W8 판별·영향, W9 항목·넣기), `node tests/case-note/db-core.test.js` S12, `PLAYWRIGHT_DIR=~/.cache/toi-test LANG=C.UTF-8 node tests/case-note/workflow-popup.test.js`(P1~P10: 불러오기·고르기·넣기·상태 제안·위치·다시 불러오기·떼어내기·저장 HTML·외부 요청 0건).
 - **검증 안 됨**: 사용자 PC 실제 브라우저·화면 크기, 한글 글꼴 상태의 흐름도 글자 길이(테스트 컨테이너엔 한글 글꼴 없음), 사용자가 만든 실제 워크플로.
-- (2026-12-01, 2차) 🧾 한글 표 서식 지원: `formsFromCaseNote`·`diffForms`·`applyFormDiff` 가 `kind`·`html` 포함(원문만 바뀌어도 '바뀜'), `makeCaseItem` 은 한글 표 서식을 사건에 **가리킴**(`ref.wfFormId`·`globalId`)으로 넣음, `previewHwpHtml`(편집 도구·🧭 팝업 표 미리보기). `docs/rich-forms.md` 5절.

@@ -1586,12 +1586,6 @@
         }
         .mini-cal-day.selected .mini-cal-dot { background: #fff; }
         .cal-event-list { display: flex; flex-direction: column; gap: 0.3rem; margin-top: 0.4rem; }
-        /* 🧾 한글(HWP) 표 서식 (docs/rich-forms.md) */
-        .hwp-frame { width: 100%; height: 48vh; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: #fff; display: block; }
-        .hwp-bar { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; font-size: 0.76rem; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: var(--radius-sm); padding: 0.35rem 0.6rem; margin-bottom: 0.4rem; }
-        .hwp-paste { font-size: 0.74rem; color: var(--text-muted); border: 1px dashed #94a3b8; border-radius: var(--radius-sm); padding: 0.25rem 0.5rem; background: #fff; cursor: text; }
-        .hwp-paste:focus { outline: none; border-color: var(--primary); color: var(--primary); }
-        .hwp-badge { font-size: 0.6rem; font-weight: 800; color: #166534; background: #dcfce7; border-radius: 4px; padding: 0 0.3rem; white-space: nowrap; flex-shrink: 0; }
         /* 🧭 사건 흐름(워크플로) 팝업 + 넣은 항목 꼬리표 (docs/workflow.md 11절) */
         .wf-tag { font-size: 0.62rem; font-weight: 700; color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 999px; padding: 0 0.35rem; white-space: nowrap; flex-shrink: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
         .wf-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0.9rem; align-items: start; }
@@ -2378,7 +2372,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; flex-wrap: wrap;">
                     <input type="text" id="activeFormTitle" style="max-width: 320px; font-weight: 800;" placeholder="서식 제목" oninput="app.updateActiveFormTitle(this.value)">
                     <div style="display: flex; gap: 0.35rem;">
-                        <button type="button" id="formVarPickerBtn" class="btn btn-secondary btn-sm" onclick="app.toggleFormVarPicker()">🔖 변수 넣기</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="app.toggleFormVarPicker()">🔖 변수 넣기</button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="app.resetActiveFormToDefault()">기본 양식 복원</button>
                         <button type="button" class="btn btn-danger btn-sm" onclick="app.deleteActiveFormTab()">서식 삭제</button>
                     </div>
@@ -2388,8 +2382,7 @@
                     분류 전체는 <code>{{피의자.이름}}</code>(쉼표로 이어붙임)·<code>{{피의자.수}}</code>, 사람마다 반복은 <code>{{#피의자}}…{{이름}}…{{/피의자}}</code>, 빈 값 대신 쓸 말은 <code>{{피의자1.주소|불상}}</code>. [🔖 변수 넣기]에서 이 사건에 있는 변수를 골라 넣을 수 있습니다.
                 </p>
                 <div id="formVarPicker" class="hidden" style="max-height: 230px; overflow-y: auto; border: 1px solid var(--border-light); border-radius: var(--radius-sm); background: var(--bg-subtle); padding: 0.5rem; margin-bottom: 0.5rem;"></div>
-                <div id="activeFormHwpView" class="hidden"></div>
-                <textarea id="activeFormContent" onpaste="app.handleFormPaste(event, 'case')" rows="13" style="font-size: 0.86rem; line-height: 1.6;" placeholder="영장 신청 필수 기재사항, 범죄사실 초안, 이송 사유 등을 입력하세요." oninput="app.updateActiveFormContent(this.value)"></textarea>
+                <textarea id="activeFormContent" rows="13" style="font-size: 0.86rem; line-height: 1.6;" placeholder="영장 신청 필수 기재사항, 범죄사실 초안, 이송 사유 등을 입력하세요." oninput="app.updateActiveFormContent(this.value)"></textarea>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" onclick="app.closeFormEditorModal()">닫기</button>
@@ -2442,8 +2435,7 @@
                         <input type="text" id="globalFormAutoChargesInput" placeholder="쉼표로 구분, 예: 사기, 사기미수" style="flex: 1;" oninput="app.updateActiveGlobalForm('autoCharges', this.value)">
                     </div>
 
-                    <div id="globalFormHwpView" class="hidden" style="flex: 1; min-height: 0; overflow-y: auto;"></div>
-                    <textarea id="globalFormContentInput" onpaste="app.handleFormPaste(event, 'global')" style="flex: 1; width: 100%; font-size: 0.86rem; line-height: 1.6; padding: 0.75rem; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-sm);" placeholder="여기에 한글(HWP) 파일에서 복사한 서식 문구, 영장 신청 문구, 수사보고서 양식, 이송 사유 등을 그대로 붙여넣으세요 (Ctrl+V). 표가 들어 있으면 한글 표 서식으로 그대로 보관됩니다(글자만 넣으려면 Ctrl+Shift+V)..." oninput="app.updateActiveGlobalForm('content', this.value)"></textarea>
+                    <textarea id="globalFormContentInput" style="flex: 1; width: 100%; font-size: 0.86rem; line-height: 1.6; padding: 0.75rem; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-sm);" placeholder="여기에 한글(HWP) 파일에서 복사한 서식 문구, 영장 신청 문구, 수사보고서 양식, 이송 사유 등을 그대로 붙여넣으세요 (Ctrl+V)..." oninput="app.updateActiveGlobalForm('content', this.value)"></textarea>
 
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding-top: 0.25rem;">
                         <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
@@ -2973,7 +2965,7 @@
                 t.customFields = arr(t.customFields).filter(isObj).map(f => withId(f, 'cf'));
                 t.globalForms = (Array.isArray(t.globalForms) ? t.globalForms : getDefaultMasterTemplate().globalForms)
                     .filter(isObj).map(f => {
-                        const x = normalizeFormKind(withId(f, 'gf'));
+                        const x = withId(f, 'gf');
                         if (!Array.isArray(x.autoCharges)) x.autoCharges = [];
                         return x;
                     });
@@ -3013,7 +3005,7 @@
                     if (typeof x.done !== 'boolean') x.done = Boolean(x.done);
                     return x;
                 });
-                c.forms = arr(c.forms).filter(isObj).map(f => normalizeFormKind(withId(f, 'form')));
+                c.forms = arr(c.forms).filter(isObj).map(f => withId(f, 'form'));
                 c.schedules = arr(c.schedules).filter(isObj).map(s => withId(s, 'sch'));
                 // 고른 워크플로 + 현재 위치(선택): { id, stageId }. 워크플로 정의는 사건에 복사하지 않음(ADR-0003)
                 if ('workflow' in c) {
@@ -3459,14 +3451,11 @@
              *  {{분류.필드}} (예: {{피의자.이름}}): 그 분류 모든 사람의 값을 ', ' 로 이어붙임. {{분류.수}} = 사람 수
              *  {{#분류}}…{{/분류}}: 사람마다 반복(줄바꿈으로 구분). 안에서 {{필드}}, {{순번}}. 사람이 없으면 비움
              */
-            /** opts.escape: 넣는 값마다 적용(한글 표 서식의 HTML·숨은 데이터용), opts.joiner: 반복 블록 사이(기본 줄바꿈) */
-            function resolveTemplateText(rawText, caseObj, template, opts) {
+            function resolveTemplateText(rawText, caseObj, template) {
                 if (!rawText || !caseObj) return rawText || '';
-                const esc = opts && opts.escape ? opts.escape : (x => x);
-                const joiner = opts && opts.joiner !== undefined ? opts.joiner : '\n';
                 const people = arr(caseObj.people).filter(isObj);
                 const fieldOf = (person, name) => effectivePersonFields(person, template).find(f => f.name === name);
-                const orDefault = (v, def, blank) => esc(str(v).trim() ? str(v) : (def !== undefined ? def : blank));
+                const orDefault = (v, def, blank) => str(v).trim() ? str(v) : (def !== undefined ? def : blank);
                 let out = String(rawText);
                 // 1) 반복 블록
                 out = out.replace(/\{\{#([^{}]+?)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (whole, label, inner) => {
@@ -3480,8 +3469,8 @@
                             const f = fieldOf(person, name);
                             if (f) return orDefault(f.value, def, 'OO');
                             if (CASE_VARS[name]) return w;           // 사건 칸은 아래에서
-                            return esc(def !== undefined ? def : 'OO');     // 이 사람에게 없는 필드
-                        })).join(joiner);
+                            return def !== undefined ? def : 'OO';     // 이 사람에게 없는 필드
+                        })).join('\n');
                 });
                 // 2) 사건 칸
                 out = out.replace(/\{\{\s*(사건번호|제목|사건개요|죄명|범죄사실|참고사항|비고)\s*(?:\|([^{}]*))?\}\}/g,
@@ -3499,88 +3488,9 @@
                     const group = people.filter(p => p.role === role);
                     if (name === '수') return String(group.length);
                     const vals = group.map(p => { const f = fieldOf(p, name); return f ? f.value.trim() : ''; }).filter(Boolean);
-                    return esc(vals.length ? vals.join(', ') : (def !== undefined ? def : 'OO'));
+                    return vals.length ? vals.join(', ') : (def !== undefined ? def : 'OO');
                 });
                 return out;
-            }
-
-            /* ---------------- 한글(HWP) 표 서식 (docs/rich-forms.md) ----------------
-             * 한글에서 복사한 클립보드 HTML 을 그대로 보관(kind:'hwp', html, content = 글자만).
-             * 한글은 붙여넣을 때 보이는 HTML 이 아니라 **주석 안의 자체 데이터**를 쓴다(사용자 PC 시험, 2026-12-01)
-             * → 치환은 원문 전체(주석 안 포함)에, 편집은 한글에서 하고 다시 붙여넣어 교체. case-note 안에서 표 내용 수정 불가.
-             * 사건 서식은 원본을 가리키기만(ref: { globalId, wfFormId }) — 서식 하나가 수십 KB 라 사건마다 복사하지 않음.
-             * 원본이 없어지기 직전엔 pinHwpForms 로 그 사건에 원문을 고정한다. */
-
-            function isHwpForm(f) { return isObj(f) && f.kind === 'hwp'; }
-
-            function normalizeFormKind(f) {
-                if (!isHwpForm(f)) return f;
-                if (typeof f.html === 'string' && f.html) { delete f.ref; return f; }
-                if (isObj(f.ref) && (str(f.ref.globalId) || str(f.ref.wfFormId))) {
-                    f.ref = { globalId: str(f.ref.globalId), wfFormId: str(f.ref.wfFormId) };
-                    delete f.html;
-                    return f;
-                }
-                delete f.kind; delete f.html; delete f.ref;   // 원문도 원본도 없으면 글자 서식으로
-                return f;
-            }
-
-            /** 서식의 한글 원문 HTML: 자기 html → 워크플로 묶음 서식(wfFormId) → 공통 서식(globalId). 없으면 '' */
-            function hwpFormHtml(form, template) {
-                if (!isHwpForm(form)) return '';
-                if (form.html) return form.html;
-                const ref = isObj(form.ref) ? form.ref : {};
-                const t = isObj(template) ? template : {};
-                const b = isObj(t.workflowBundle) ? t.workflowBundle : {};
-                const wfForm = ref.wfFormId ? arr(b.forms).find(f => isObj(f) && f.id === ref.wfFormId && f.html) : null;
-                if (wfForm) return wfForm.html;
-                const gf = ref.globalId ? arr(t.globalForms).find(f => isObj(f) && f.id === ref.globalId && f.html) : null;
-                return gf ? gf.html : '';
-            }
-
-            /** 공통 서식 → 사건 서식(한글 표 서식이면 원본을 가리킴, 글자 서식이면 복사) */
-            function caseFormFromGlobal(gf) {
-                const x = { id: uid('form'), title: str(gf.title), content: str(gf.content) };
-                if (isHwpForm(gf) && gf.html) { x.kind = 'hwp'; x.ref = { globalId: str(gf.id), wfFormId: '' }; }
-                return x;
-            }
-
-            /** 템플릿이 oldT → newT 로 바뀔 때, 새 템플릿에서 원본을 못 찾게 되는 사건 서식에 원문을 고정. 고정한 수 */
-            function pinHwpForms(cases, oldT, newT) {
-                let n = 0;
-                arr(cases).forEach(c => arr(c && c.forms).forEach(f => {
-                    if (!isHwpForm(f) || f.html || hwpFormHtml(f, newT)) return;
-                    const h = hwpFormHtml(f, oldT);
-                    if (h) { f.html = h; delete f.ref; n++; }
-                }));
-                return n;
-            }
-
-            /** 한글 원문에 사건 값 넣기. 주석(한글 자체 데이터)과 보이는 HTML 각각 맞게 값 처리, 줄바꿈은 공백(Q4) */
-            function resolveHwpHtml(html, caseObj, template) {
-                if (!html || !caseObj) return html || '';
-                const flat = v => str(v).replace(/\r?\n/g, ' ');
-                const ent = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-                return String(html).split(/(<!--[\s\S]*?-->)/).map((part, i) => {
-                    let escape;
-                    if (i % 2) {
-                        const inner = part.slice(4, -3);
-                        const markup = /<[A-Za-z?\/!]/.test(inner) || /&(lt|gt|amp|quot|#\d+);/.test(inner);
-                        escape = v => { let x = flat(v); if (markup) x = ent(x); return x.replace(/--/g, '- -'); };
-                    } else {
-                        escape = v => ent(flat(v));
-                    }
-                    return resolveTemplateText(part, caseObj, template, { escape: escape, joiner: ' ' });
-                }).join('');
-            }
-
-            /** 미리보기용(iframe sandbox): 스크립트·이미지·외부 참조 제거. 붙여넣기용 원문은 이걸 쓰지 않음 */
-            function hwpPreviewHtml(html) {
-                return String(html || '')
-                    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-                    .replace(/<(img|link|iframe|object|embed|base)\b[^>]*>/gi, '')
-                    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-                    .replace(/url\s*\([^)]*\)/gi, 'none');
             }
 
             /* ---------------- 공유 JSON (version 1) — docs/case-note.md 3절, 형식 변경 금지 ---------------- */
@@ -3660,8 +3570,6 @@
                 // 사건이 0건인 파일(= '서식·템플릿만 내보내기', cases: [])은 덮어쓰기여도 사건 목록을 비우지 않음 (2026-11-30, 16절)
                 const incoming = hasCases && parsed.cases.length ? parsed.cases.filter(isObj).map(c => normalizeCase(aliasStatus(c, template), template, now)) : null;
                 let cases = cur.cases;
-                // 남는 사건의 한글 표 서식이 바뀐 템플릿에서 원본을 잃으면 원문 고정
-                if (!(incoming && mode === 'replace')) pinHwpForms(cases, cur.template, template);
                 if (incoming && mode === 'replace') {
                     cases = incoming;
                 } else if (incoming) {
@@ -3678,8 +3586,7 @@
 
             return { normalizeDB, normalizeTemplate, normalizeCase, makeCase, formatExternalCaseNumber, formatCaseNumber, caseNumberKey, buildExternalPersonValues, classifyPersonLabel, applyExternalCase,
                 externalMappingFor, externalPeopleMappingFor, rememberExternalMapping, composeExternalTitle, buildExternalFields,
-                roleOrder, roleInfo, slugBase, isSamePerson, effectivePersonFields, resolveTemplateText, encodeVerified, formatNow, toShareJson, applyShareJson,
-                isHwpForm, hwpFormHtml, caseFormFromGlobal, pinHwpForms, resolveHwpHtml, hwpPreviewHtml };
+                roleOrder, roleInfo, slugBase, isSamePerson, effectivePersonFields, resolveTemplateText, encodeVerified, formatNow, toShareJson, applyShareJson };
         })();
     </script>
 
@@ -3963,18 +3870,9 @@ var WFCore = (function () {
         });
     }
 
-    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText). 한글 표 서식은 글자만 */
+    /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText) */
     function previewForm(form, caseObj, template) {
         return core().resolveTemplateText(str(form && form.content), caseObj, template);
-    }
-
-    function isHwp(form) { return isObj(form) && form.kind === 'hwp' && typeof form.html === 'string' && !!form.html; }
-
-    /** 한글 표 서식 미리보기용 HTML(iframe sandbox 에 넣을 것): 사건이 있으면 값을 채움(DBCore.resolveHwpHtml) */
-    function previewHwpHtml(form, caseObj, template) {
-        if (!isHwp(form)) return '';
-        var D = core();
-        return D.hwpPreviewHtml(caseObj ? D.resolveHwpHtml(form.html, caseObj, template) : form.html);
     }
 
     /* ---------------- 공통 서식 불러오기 (어댑터 / 부패 방지 계층) ---------------- */
@@ -3988,10 +3886,8 @@ var WFCore = (function () {
         else if (isObj(parsed) && Array.isArray(parsed.globalForms)) list = parsed.globalForms;
         else throw new Error('공통 서식(globalForms)이 들어 있는 사건 관리 노트 JSON 이 아닙니다.');
         return list.filter(isObj).map(function (g) {
-            var x = { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
-            if (g.kind === 'hwp' && typeof g.html === 'string' && g.html) { x.kind = 'hwp'; x.html = g.html; }   // 한글 표 서식(docs/rich-forms.md)
-            return x;
-        }).filter(function (g) { return g.title.trim() || g.content.trim() || g.html; });
+            return { sourceId: str(g.id), category: str(g.category), title: str(g.title), content: str(g.content) };
+        }).filter(function (g) { return g.title.trim() || g.content.trim(); });
     }
 
     /** 불러온 서식과 묶음의 서식 비교. 짝 찾기: sourceId 같음 → (없으면) 제목+내용 같음.
@@ -4003,9 +3899,9 @@ var WFCore = (function () {
             var hit = b.forms.filter(function (f) { return g.sourceId && f.sourceId === g.sourceId; })[0]
                 || b.forms.filter(function (f) { return f.title === g.title && f.content === g.content; })[0];
             if (!hit) { res.added.push(g); return; }
-            if (hit.title === g.title && hit.content === g.content && hit.category === g.category && str(hit.html) === str(g.html)) { res.same++; return; }
-            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content, kind: hit.kind, html: hit.html },
-                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId, kind: g.kind, html: g.html } });
+            if (hit.title === g.title && hit.content === g.content && hit.category === g.category) { res.same++; return; }
+            res.changed.push({ id: hit.id, before: { category: hit.category, title: hit.title, content: hit.content },
+                               after: { category: g.category, title: g.title, content: g.content, sourceId: g.sourceId } });
         });
         return res;
     }
@@ -4017,16 +3913,10 @@ var WFCore = (function () {
         arr(diff && diff.changed).forEach(function (ch) {
             if (accept.indexOf(ch.id) === -1) return;
             var f = b.forms.filter(function (x) { return x.id === ch.id; })[0];
-            if (f) {
-                f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content;
-                if (ch.after.sourceId) f.sourceId = ch.after.sourceId;
-                if (ch.after.kind === 'hwp' && ch.after.html) { f.kind = 'hwp'; f.html = ch.after.html; } else { delete f.kind; delete f.html; }
-            }
+            if (f) { f.category = ch.after.category; f.title = ch.after.title; f.content = ch.after.content; if (ch.after.sourceId) f.sourceId = ch.after.sourceId; }
         });
         arr(diff && diff.added).forEach(function (g) {
-            var nf = { sourceId: g.sourceId, category: g.category, title: g.title, content: g.content };
-            if (g.kind === 'hwp' && g.html) { nf.kind = 'hwp'; nf.html = g.html; }
-            b.forms.push(normalizeForm(nf));
+            b.forms.push(normalizeForm({ sourceId: g.sourceId, category: g.category, title: g.title, content: g.content }));
         });
         return b;
     }
@@ -4202,10 +4092,6 @@ var WFCore = (function () {
     function makeCaseItem(item, wfId, stageId, caseObj, template) {
         var src = { wfId: wfId, stageId: stageId, key: item.key };
         if (item.kind === 'form') {
-            if (isHwp(item.form)) {   // 한글 표 서식: 사건엔 원본을 가리키기만(크기), 복사할 때 그 사건 값으로 채움
-                return { target: 'forms', item: { id: uid('form'), title: item.form.title, content: item.form.content, kind: 'hwp',
-                         ref: { wfFormId: item.form.id, globalId: item.form.sourceId }, wf: src } };
-            }
             return { target: 'forms', item: { id: uid('form'), title: item.form.title, content: previewForm(item.form, caseObj, template), wf: src } };
         }
         if (item.kind === 'checklist') return { target: 'checklist', item: { id: uid('chk'), text: item.text, done: false, date: '', wf: src } };
@@ -4225,7 +4111,7 @@ var WFCore = (function () {
         FORMAT: FORMAT, VERSION: VERSION,
         normalizeCondition: normalizeCondition, evalCondition: evalCondition, describeCondition: describeCondition, caseContext: caseContext,
         normalizeBundle: normalizeBundle, validateBundle: validateBundle, emptyBundle: emptyBundle,
-        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm, previewHwpHtml: previewHwpHtml, isHwp: isHwp,
+        recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm,
         formsFromCaseNote: formsFromCaseNote, diffForms: diffForms, applyFormDiff: applyFormDiff,
         prepareExport: prepareExport, uid: uid,
         layoutGraph: layoutGraph,
@@ -4615,8 +4501,6 @@ var WFCore = (function () {
                     'chargeFactEditorContainer',
                     'dbErrorBannerMsg',
                     'workflowModalBody',
-                    'globalFormHwpView',
-                    'activeFormHwpView',
                     'workflowBtnLabel',
                     'tplWorkflowInfo'
                 ];
@@ -6205,7 +6089,6 @@ var WFCore = (function () {
                         <div class="form-tile-card" onclick="app.openFormEditorModal(${idx})">
                             <div class="form-tile-top">
                                 <span class="form-tile-title">${icon} ${this.escapeHtml(f.title || '서식 ' + (idx + 1))}</span>
-                                ${DBCore.isHwpForm(f) ? '<span class="hwp-badge" title="한글 표 서식 — 복사하면 한글에 표 그대로 붙음">🧾 표</span>' : ''}
                                 ${this.wfTagHtml(f)}
                             </div>
                             <div style="font-size: 0.7rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -6239,7 +6122,6 @@ var WFCore = (function () {
                 const activeForm = current.forms[idx];
                 document.getElementById('activeFormTitle').value = activeForm.title || '';
                 document.getElementById('activeFormContent').value = activeForm.content || '';
-                this.renderHwpView('case', activeForm, current, document.getElementById('activeFormContent'), document.getElementById('activeFormHwpView'));
                 document.getElementById('formEditorModal').classList.add('open');
             },
 
@@ -6253,7 +6135,6 @@ var WFCore = (function () {
                 const current = this.getCurrentCase();
                 if (!current || !current.forms[idx]) return;
                 const form = current.forms[idx];
-                if (DBCore.isHwpForm(form)) { this.copyHwpForm(form, current, form.title); return; }
                 const resolved = this.resolveVariables(form.content || '', current);
                 this.copyToClipboard(resolved, `[${form.title}] 서식이 자동 치환되어 복사되었습니다!`);
             },
@@ -6643,7 +6524,6 @@ var WFCore = (function () {
                 if (!current || !current.forms) return;
 
                 current.forms.forEach(f => {
-                    if (DBCore.isHwpForm(f)) return;   // 한글 표 서식은 원문 유지(복사할 때 채움)
                     f.content = this.resolveVariables(f.content || '', current);
                 });
                 current.updatedAt = this.getFormattedNow();
@@ -6656,7 +6536,6 @@ var WFCore = (function () {
                 const current = this.getCurrentCase();
                 if (!current || !current.forms[this.activeFormIndex]) return;
                 const form = current.forms[this.activeFormIndex];
-                if (DBCore.isHwpForm(form)) { this.copyHwpForm(form, current, form.title); return; }
                 const resolved = this.resolveVariables(form.content || '', current);
                 this.copyToClipboard(resolved, `[${form.title}] 서식 내용이 복사되었습니다.`);
             },
@@ -6712,7 +6591,7 @@ var WFCore = (function () {
                                 <button type="button" class="tile-action-pill" onclick="event.stopPropagation(); app.quickCopyGlobalFormByIndex(${idx})" title="이 서식을 즉시 클립보드에 복사">📋 즉시복사</button>
                             </div>
                             <div style="font-size: 0.8rem; font-weight: 800; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                ${DBCore.isHwpForm(item) ? '<span class="hwp-badge">🧾 표</span> ' : ''}${this.escapeHtml(item.title || '(제목 없음)')}
+                                ${this.escapeHtml(item.title || '(제목 없음)')}
                             </div>
                             <div style="font-size: 0.7rem; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                 ${this.escapeHtml(preview || '내용 없음')}
@@ -6745,7 +6624,6 @@ var WFCore = (function () {
                     catEl.disabled = true;
                     titleEl.disabled = true;
                     contentEl.disabled = true;
-                    this.renderHwpView('global', null, null, contentEl, document.getElementById('globalFormHwpView'));
                     return;
                 }
 
@@ -6755,7 +6633,6 @@ var WFCore = (function () {
                 catEl.value = active.category || '';
                 titleEl.value = active.title || '';
                 contentEl.value = active.content || '';
-                this.renderHwpView('global', active, null, contentEl, document.getElementById('globalFormHwpView'));
                 if (autoChargesEl) {
                     autoChargesEl.disabled = false;
                     autoChargesEl.value = (Array.isArray(active.autoCharges) ? active.autoCharges : []).join(', ');
@@ -6808,9 +6685,6 @@ var WFCore = (function () {
                     '공통 서식 삭제',
                     `[${active.title}] 공통 서식을 보관함에서 삭제하시겠습니까?`,
                     () => {
-                        // 이 서식을 가리키는 사건 서식(한글 표 서식)에는 지우기 전에 원문 고정
-                        const after = Object.assign({}, this.template, { globalForms: list.filter(f => f !== active) });
-                        DBCore.pinHwpForms(this.cases, this.template, after);
                         list.splice(this.activeGlobalFormIndex, 1);
                         this.activeGlobalFormIndex = Math.max(0, this.activeGlobalFormIndex - 1);
                         this.onStateChanged();
@@ -6826,7 +6700,6 @@ var WFCore = (function () {
                 const item = list[idx];
                 if (!item) return;
                 const current = this.getCurrentCase();
-                if (DBCore.isHwpForm(item)) { this.copyHwpForm(item, current, item.title); return; }
                 const textToCopy = current ? this.resolveVariables(item.content || '', current) : (item.content || '');
                 this.copyToClipboard(textToCopy, `[${item.title}] 공통 서식이 복사되었습니다!`);
             },
@@ -6837,7 +6710,6 @@ var WFCore = (function () {
                 if (!active) return;
 
                 const current = this.getCurrentCase();
-                if (DBCore.isHwpForm(active)) { this.copyHwpForm(active, withVariableReplace ? current : null, active.title); return; }
                 if (withVariableReplace && current) {
                     const resolved = this.resolveVariables(active.content || '', current);
                     this.copyToClipboard(resolved, `[${active.title}] 현재 사건 정보가 반영되어 복사되었습니다!`);
@@ -6877,9 +6749,11 @@ var WFCore = (function () {
                 const active = list[this.activeGlobalFormIndex];
                 if (!active) return;
 
-                const copy = DBCore.caseFormFromGlobal(active);   // 한글 표 서식은 원본을 가리킴(크기)
-                if (!copy.title) copy.title = '공통서식 복제본';
-                current.forms.push(copy);
+                current.forms.push({
+                    id: 'form_' + Date.now(),
+                    title: active.title || '공통서식 복제본',
+                    content: active.content || ''
+                });
                 current.updatedAt = this.getFormattedNow();
                 this.onStateChanged();
                 this.renderDetailForms();
@@ -7136,7 +7010,7 @@ var WFCore = (function () {
                 let added = 0;
                 matched.forEach(gf => {
                     if (current.autoLoadedFormIds.includes(gf.id)) return;
-                    current.forms.push(DBCore.caseFormFromGlobal(gf));
+                    current.forms.push({ id: 'form_' + Date.now() + '_' + added, title: gf.title, content: gf.content || '' });
                     current.autoLoadedFormIds.push(gf.id);
                     added++;
                 });
@@ -7582,86 +7456,6 @@ var WFCore = (function () {
             },
 
             /* ======================================================================
-               🧾 한글(HWP) 표 서식 — 붙여넣기 감지·표 미리보기·복사 (docs/rich-forms.md)
-               한글은 주석 안 자체 데이터로 붙여넣으므로 case-note 안에서 표 내용은 못 고침 → 한글에서 고쳐 다시 붙여넣기.
-               ====================================================================== */
-            /** 서식 칸에 붙여넣기: 표가 든 HTML 이면 한글 표 서식으로 통째 저장, 아니면 평소처럼 글자 */
-            handleFormPaste(e, where) {
-                const cd = e.clipboardData;
-                if (!cd) return;
-                const html = cd.getData('text/html') || '';
-                if (!/<table[\s>]/i.test(html)) return;
-                e.preventDefault();
-                const text = cd.getData('text/plain') || '';
-                const current = this.getCurrentCase();
-                const target = where === 'global' ? this.template.globalForms[this.activeGlobalFormIndex]
-                    : (current && current.forms[this.activeFormIndex]);
-                if (!target) return;
-                const apply = () => {
-                    target.kind = 'hwp'; target.html = html; target.content = text; delete target.ref;
-                    if (where === 'case' && current) current.updatedAt = this.getFormattedNow();
-                    this.onStateChanged();
-                    if (where === 'global') { this.renderGlobalFormsList(); this.renderActiveGlobalFormEditor(); }
-                    else { this.openFormEditorModal(this.activeFormIndex); this.renderDetailForms(); }
-                    this.showToast(`🧾 한글 표 서식으로 저장했습니다(${(html.length / 1024).toFixed(html.length < 10240 ? 1 : 0)}KB).${where === 'case' ? ' 이 사건에만 적용됩니다.' : ''}`);
-                };
-                const el = e.target;
-                const empty = el.tagName !== 'TEXTAREA' || !el.value.trim() || (el.selectionStart === 0 && el.selectionEnd === el.value.length);
-                if (empty) { apply(); return; }
-                this.openConfirmModal('🧾 한글 표 서식으로 바꾸기', '붙여넣은 내용에 표가 있습니다. 이 서식을 한글 표 서식으로 통째로 바꿀까요? (지금 글자 내용은 대체됩니다. 글자만 넣으려면 취소 후 Ctrl+Shift+V)', apply);
-            },
-
-            /** 한글 표 서식이면 글자 칸 대신 표 미리보기·안내를 보여 줌 */
-            renderHwpView(where, form, caseObj, textEl, viewEl) {
-                const pickerBtn = document.getElementById('formVarPickerBtn');
-                const isHwp = DBCore.isHwpForm(form);
-                if (textEl) textEl.style.display = isHwp ? 'none' : '';
-                if (where === 'case' && pickerBtn) pickerBtn.style.display = isHwp ? 'none' : '';
-                if (!viewEl) return;
-                viewEl.classList.toggle('hidden', !isHwp);
-                if (!isHwp) { viewEl.innerHTML = ''; return; }
-                const raw = DBCore.hwpFormHtml(form, this.template);
-                const paste = `<div class="hwp-paste" contenteditable="true" onpaste="app.handleFormPaste(event, '${where}')" onkeydown="if(!(event.ctrlKey||event.metaKey))event.preventDefault()" title="한글에서 표를 복사한 뒤 여기를 누르고 Ctrl+V">🔄 한글에서 고친 표를 여기에 Ctrl+V (통째 교체)</div>`;
-                const toText = `<button type="button" class="btn btn-ghost btn-sm" onclick="app.hwpFormToText('${where}')" title="표 원문을 지우고 글자만 남깁니다">글자 서식으로 바꾸기</button>`;
-                if (!raw) {
-                    viewEl.innerHTML = `<div class="wf-warn">⚠ 원본 한글 서식을 찾을 수 없습니다(공통 서식·워크플로에서 지워짐). 복사하면 글자만 나갑니다. 한글에서 다시 붙여넣으세요.</div><div class="hwp-bar">${paste}${toText}</div>`;
-                    return;
-                }
-                const shown = caseObj ? DBCore.resolveHwpHtml(raw, caseObj, this.template) : raw;
-                const src = form.html ? (where === 'case' ? '이 사건에만 있는 원문' : '') : '공통 서식(또는 워크플로) 원본을 가리킴 — 원본을 고치면 여기도 바뀜';
-                viewEl.innerHTML = `<div class="hwp-bar"><b>🧾 한글 표 서식</b><span>${(raw.length / 1024).toFixed(raw.length < 10240 ? 1 : 0)}KB${src ? ' · ' + src : ''}</span><span style="flex:1;"></span>${paste}${toText}</div>
-                    <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.3rem;">표 내용은 여기서 고칠 수 없습니다(한글이 숨은 원본 데이터로 붙여넣기 때문). 한글에서 고친 뒤 다시 붙여넣으세요. ${caseObj ? '아래는 이 사건 값으로 채운 모습입니다.' : '복사 버튼으로 한글에 붙이면 표 그대로 들어갑니다.'}</div>
-                    <iframe class="hwp-frame" sandbox="" srcdoc="${this.escapeAttr(DBCore.hwpPreviewHtml(shown))}"></iframe>`;
-            },
-
-            hwpFormToText(where) {
-                const current = this.getCurrentCase();
-                const target = where === 'global' ? this.template.globalForms[this.activeGlobalFormIndex] : (current && current.forms[this.activeFormIndex]);
-                if (!target) return;
-                this.openConfirmModal('글자 서식으로 바꾸기', '한글 표 원문을 지우고 글자만 남깁니다(표 모양은 사라짐). 계속할까요?', () => {
-                    delete target.kind; delete target.html; delete target.ref;
-                    if (where === 'case' && current) current.updatedAt = this.getFormattedNow();
-                    this.onStateChanged();
-                    if (where === 'global') { this.renderGlobalFormsList(); this.renderActiveGlobalFormEditor(); }
-                    else { this.openFormEditorModal(this.activeFormIndex); this.renderDetailForms(); }
-                });
-            },
-
-            /** 한글 표 서식 복사: text/html(한글용, 숨은 데이터까지 값 채움) + text/plain(글자) */
-            copyHwpForm(form, caseObj, label) {
-                const raw = DBCore.hwpFormHtml(form, this.template);
-                const text = caseObj ? this.resolveVariables(form.content || '', caseObj) : (form.content || '');
-                if (!raw) { this.copyToClipboard(text, '⚠ 원본 한글 서식을 찾지 못해 글자만 복사했습니다.'); return; }
-                const html = caseObj ? DBCore.resolveHwpHtml(raw, caseObj, this.template) : raw;
-                const onCopy = (e) => { e.preventDefault(); e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', text); };
-                document.addEventListener('copy', onCopy);
-                let ok = false;
-                try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
-                document.removeEventListener('copy', onCopy);
-                this.showToast(ok ? `🧾 [${label || '서식'}] ${caseObj ? '사건 값을 채워 ' : ''}복사했습니다. 한글에 Ctrl+V 하면 표 그대로 들어갑니다.` : '복사에 실패했습니다.');
-            },
-
-            /* ======================================================================
                🧭 사건 흐름(워크플로) — case-note 는 보기·넣기만 (docs/workflow.md 5·11절, ADR-0003)
                규칙(추천·배치·넣을 항목 만들기)은 모두 WFCore(<script id="wf-core">). 편집은 workflow-builder.html.
                ====================================================================== */
@@ -7829,11 +7623,9 @@ var WFCore = (function () {
                 const group = (title, list, row) => list.length ? `<div class="wf-group">${title}</div>` + list.map(row).join('') : '';
                 html += group('📄 서식 (넣으면 사건 서식함에 — 지금 사건 값으로 변수 치환)', items.filter(i => i.kind === 'form'), it => {
                     const open = !!this.wfView.preview[it.key];
-                    return `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title" title="${attr(it.title)}">${esc(it.title)}</span>${WFCore.isHwp(it.form) ? '<span class="hwp-badge">🧾 표</span>' : ''}
+                    return `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title" title="${attr(it.title)}">${esc(it.title)}</span>
                         <button type="button" class="btn btn-ghost btn-sm" data-key="${attr(it.key)}" onclick="app.toggleWorkflowPreview(this.getAttribute('data-key'))">${open ? '접기' : '👁 미리보기'}</button>${btn(it)}</div>`
-                        + (open ? (WFCore.isHwp(it.form)
-                            ? `<iframe class="hwp-frame" style="height:36vh; margin-bottom:0.4rem;" sandbox="" srcdoc="${attr(WFCore.previewHwpHtml(it.form, c, this.template))}"></iframe>`
-                            : `<pre class="wf-preview">${esc(WFCore.previewForm(it.form, c, this.template))}</pre>`) : '');
+                        + (open ? `<pre class="wf-preview">${esc(WFCore.previewForm(it.form, c, this.template))}</pre>` : '');
                 });
                 html += group('☑ 할 일 (넣으면 진행사항 체크보드에)', items.filter(i => i.kind === 'checklist'), it =>
                     `<div class="wf-item ${it.inserted ? 'done' : ''}"><span class="wf-item-title" title="${attr(it.title)}">${esc(it.title)}</span>${btn(it)}</div>`);
@@ -8012,7 +7804,6 @@ var WFCore = (function () {
                     ? '. 노트의 워크플로를 이 파일로 통째로 교체할까요? (사건에 이미 넣은 서식·할 일·일정은 그대로)'
                     : '. 노트에 저장할까요?');
                 this.openConfirmModal('🧭 워크플로 불러오기', msg, () => {
-                    DBCore.pinHwpForms(this.cases, this.template, Object.assign({}, this.template, { workflowBundle: bundle }));
                     this.template.workflowBundle = bundle;
                     this.onStateChanged();
                     this.closeBackupModal();
@@ -8046,9 +7837,6 @@ var WFCore = (function () {
             removeWorkflowBundle() {
                 if (!this.wfBundle()) return;
                 this.openConfirmModal('워크플로 떼어내기', '노트에 저장된 워크플로를 지웁니다. 사건에 넣은 서식·할 일·일정은 그대로이고, 사건별 워크플로 선택은 남아 있다가 같은 파일을 다시 불러오면 이어집니다. 계속할까요?', () => {
-                    const after = Object.assign({}, this.template);
-                    delete after.workflowBundle;
-                    DBCore.pinHwpForms(this.cases, this.template, after);
                     delete this.template.workflowBundle;
                     this.onStateChanged();
                     this.renderTemplateWorkflowInfo();
