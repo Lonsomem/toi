@@ -63,6 +63,12 @@
     <table class="res" id="variants"></table>
   </div>
 
+  <h2>5단계: 주석 하나씩 빼 보기 — 어느 주석이 꼭 필요한지</h2>
+  <div class="card">
+    <div class="muted" style="margin-bottom:0.4rem;">CSS 를 감싸는 style 안 주석은 목록에서 뺐습니다. 각 줄 [복사] → 한글에 붙여 O/X.</div>
+    <table class="res" id="comments"></table>
+  </div>
+
   <h2>원문 (참고)</h2>
   <div class="card"><b>text/html</b> <span class="muted" id="htmlLen"></span><pre id="rawHtml"></pre>
     <b>text/plain</b><pre id="rawText"></pre></div>
@@ -113,9 +119,41 @@ var VARIANTS = [
   ['5. 안 쓰는 스타일 규칙만 뺌', pruneCss],
   ['6. 주석+공백+안 쓰는 스타일 (meta·이미지는 둠)', function (h) { return pruneCss(squeeze(stripComments(h))); }],
   ['7. 브라우저가 다시 쓰기만(아무것도 안 뺌)', reserialize],
-  ['8. 1~5 모두 뺌', function (h) { return pruneCss(squeeze(stripImg(stripMeta(stripComments(h))))); }]
+  ['8. 1~5 모두 뺌', function (h) { return pruneCss(squeeze(stripImg(stripMeta(stripComments(h))))); }],
+  ['9. 2~5 모두 뺌 (주석은 둠)', function (h) { return pruneCss(squeeze(stripImg(stripMeta(h)))); }],
+  ['10. {{변수}} 를 "2026-000101" 로 바꿈 — 주석 안까지 전부', function (h) { return h.replace(/\{\{[^{}<>]+\}\}/g, '2026-000101'); }],
+  ['11. {{변수}} 를 "2026-000101" 로 바꿈 — 주석 밖(보이는 HTML)만', function (h) { return outsideComments(h, function (x) { return x.replace(/\{\{[^{}<>]+\}\}/g, '2026-000101'); }); }]
 ];
+/** 주석 밖 부분에만 fn 적용 */
+function outsideComments(h, fn) {
+  return h.split(/(<!--[\s\S]*?-->)/).map(function (part, i) { return i % 2 ? part : fn(part); }).join('');
+}
+/** 주석 목록 (style 안 주석 제외) */
+function commentList(h) {
+  var out = [], m, re = /<!--([\s\S]*?)-->/g;
+  var noStyle = h.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, function (x) { return new Array(x.length + 1).join(' '); });
+  while ((m = re.exec(noStyle))) out.push({ start: m.index, end: m.index + m[0].length, text: h.slice(m.index, m.index + m[0].length) });
+  return out;
+}
+function withoutComment(h, idx) {
+  var c = commentList(h)[idx];
+  return c ? h.slice(0, c.start) + h.slice(c.end) : h;
+}
+function renderComments() {
+  var list = got.html ? commentList(got.html) : [];
+  document.getElementById('comments').innerHTML = '<tr><th>#</th><th>크기</th><th>앞부분</th><th>{{변수}} 들어 있음</th><th></th></tr>' + list.map(function (c, i) {
+    return '<tr><td>' + (i + 1) + '</td><td>' + c.text.length.toLocaleString() + '자</td><td><code>' + esc(c.text.slice(0, 60).replace(/\s+/g, ' ')) + '</code></td><td>'
+      + (/\{\{[^{}]+\}\}/.test(c.text) ? '예' : '아니오') + '</td><td><button onclick="copyNoComment(' + i + ')">📋 이 주석만 빼고 복사</button> <span class="muted" id="cmsg' + i + '"></span></td></tr>';
+  }).join('') + (list.length ? '' : '<tr><td colspan="5">주석 없음</td></tr>');
+}
+function copyNoComment(i) {
+  var ok = putClipboard(withoutComment(got.html, i), got.text);
+  Array.prototype.slice.call(document.querySelectorAll('[id^="cmsg"]')).forEach(function (el) { el.textContent = ''; });
+  document.getElementById('cmsg' + i).textContent = ok ? '복사됨 → 한글에 Ctrl+V' : '복사 실패';
+}
+
 function renderVariants() {
+  renderComments();
   document.getElementById('variants').innerHTML = '<tr><th>방법</th><th>크기</th><th></th></tr>' + VARIANTS.map(function (v, i) {
     var out = got.html ? v[1](got.html) : '';
     return '<tr><td>' + esc(v[0]) + '</td><td>' + out.length.toLocaleString() + '자</td><td><button onclick="copyVariant(' + i + ')">📋 복사</button> <span class="muted" id="vmsg' + i + '"></span></td></tr>';
