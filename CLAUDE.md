@@ -11,7 +11,7 @@
 | `tests/case-note/*.test.js` | `case-note.html` 테스트(저장소 포함, `node` 로 실행 — 방법은 파일 상단). `db-core.test.js` 는 Node 만으로 실행, `missing-slots.test.js`·`entry-points.test.js`(진입점→db-core 연결, 손상 DB 읽기 전용) 는 Playwright 필요 | `docs/case-note.md` 13·14·15절 |
 | `docs/adr/*.md` | 되돌리기 어려운 설계 결정 기록(ADR). **재검토 전 반드시 읽을 것** — 0001: 데이터 모양은 `db-core` 단일 모듈, 0002: 관계인 분류 사용자 추가(고정 4종 → 4종+사용자 분류), 0003: 워크플로 = 추천 지도(강제 안 함)·편집 도구 분리 | — |
 | `samples/case-note-sample.json` | case-note 공유 JSON(v1) 예시 — 가상 사건 4건(고소·피의자 불상·인지·고발/종결), 사건공통 `접수단서`, 단계별 공통 서식 9건(category=단계). 📦 JSON 백업 창에서 불러오기 / 워크플로 도구 시험 사건·서식 원천용. DBCore 로 생성 | `docs/workflow.md` |
-| `workflow-builder.html` | 사건 흐름(워크플로) 편집 도구. **빌드 산출물**. (2026-12-01) 핵심 규칙 `wf-core`(조건·추천·검증·서식 불러오기/비교·rev·흐름도 배치·case-note 넣기 규칙) + **편집 화면**(목록 편집·흐름도·시험 실행·자동 보관). case-note 🧭 연동 완료 | `docs/workflow.md` 9·10·11절 |
+| `workflow-builder.html` | 사건 흐름(워크플로) 편집 도구. **빌드 산출물**. (2026-12-01) 핵심 규칙 `wf-core`(조건·추천·검증·서식 불러오기/비교·rev·흐름도 배치·case-note 넣기 규칙) + **편집 화면**(목록 편집·흐름도·시험 실행·자동 보관·**서식 편집**(새 서식·고치기·변수 넣기, 고친 서식은 공통 서식 다시 불러오기 때 덮어쓰기 기본 꺼짐)). case-note 🧭 연동 완료 | `docs/workflow.md` 9·10·11절 |
 | `workflow-tools/src/*`, `workflow-tools/build.py` | 위 파일 소스. 빌드가 `case-note.html` 의 `db-core` 를 복사해 넣고, 반대로 `wf-core.js` 를 `case-note.html` 의 `<script id="wf-core">` 에 복사함 | 〃 |
 | `tests/workflow/*.test.js` | `wf-core.test.js`(Node 만, 빌드 최신 여부·case-note 사본 일치도 검사), `builder-ui.test.js`(Playwright, 화면). case-note 🧭 팝업은 `tests/case-note/workflow-popup.test.js`(Playwright) | 〃 |
 | `samples/workflow-sample.json` | 워크플로 묶음 예시(예시 노트의 공통 서식 9건 + 워크플로 2개) | 〃 |

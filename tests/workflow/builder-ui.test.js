@@ -108,6 +108,41 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   await page.evaluate(id => UI.deleteForm(id), usedId);
   ok((await st()).forms.some(f => f.id === usedId), 'U9 쓰는 서식은 삭제 안 됨');
 
+  // U11 서식 편집: 고치기(제목·본문)·실시간 미리보기·변수 넣기·새 서식·복사 · 고친 서식은 다시 불러올 때 덮어쓰기 기본 꺼짐
+  const f0 = (await st()).forms[0];
+  await page.click(`#formLib a:has-text("${f0.title}")`);
+  await page.fill('#fmContent', '원문 {{사건번호}}');
+  ok(await page.textContent('#fmPreview') === '원문 {{사건번호}}', 'U11 시험 사건이 없으면 미리보기는 원문');
+  await page.setInputFiles('#testBody >> xpath=.. >> input[type=file]', file('samples/case-note-sample.json'));
+  await page.waitForTimeout(100);
+  await page.selectOption('#testBody select', await page.evaluate(() => UI.state.test.db.cases.find(c => c.caseNumber === '2026-000102').id));
+  await page.fill('#fmTitle', '고친 제목'); await page.press('#fmTitle', 'Tab');
+  await page.fill('#fmContent', '사건 {{사건번호}} 처리');
+  ok((await page.textContent('#fmPreview')).includes('사건 2026-000102 처리'), 'U11 입력 중 미리보기에 시험 사건 값');
+  await page.press('#fmContent', 'Tab');
+  let f1 = (await st()).forms.find(f => f.id === f0.id);
+  ok(f1.title === '고친 제목' && f1.content === '사건 {{사건번호}} 처리' && !!f1.editedAt, 'U11 제목·본문 저장 + 고침 표시');
+  ok((await page.textContent('#formLib')).includes('✏️'), 'U11 목록에 ✏️');
+  await page.evaluate(() => { const t = document.getElementById('fmContent'); t.focus(); t.setSelectionRange(3, 3); });
+  await page.click('#preview .var-chips button:has-text("{{죄명}}")');
+  f1 = (await st()).forms.find(f => f.id === f0.id);
+  ok(f1.content === '사건 {{죄명}}{{사건번호}} 처리', 'U11 변수 넣기는 커서 위치에: ' + f1.content);
+  const n0 = (await st()).forms.length;
+  await page.click('button:has-text("+ 새 서식")');
+  const nf = (await st()).forms;
+  ok(nf.length === n0 + 1 && nf[n0].title === '새 서식' && nf[n0].sourceId === '' && await page.$eval('#fmTitle', el => el.value) === '새 서식', 'U11 새 서식 만들기(공통 서식과 연결 없음)');
+  await page.click('#preview button:has-text("복사")');
+  ok((await st()).forms.length === n0 + 2 && (await st()).forms[n0 + 1].title === '새 서식 (복사)', 'U11 서식 복사');
+  const note2 = JSON.parse(fs.readFileSync(file('samples/case-note-sample.json'), 'utf8').replace(/^﻿/, ''));
+  const g = note2.template.globalForms.find(x => x.id === f0.sourceId);
+  g.content += '\n(노트에서 바뀜)';
+  const notePath2 = path.join(tmp, 'note2.json'); fs.writeFileSync(notePath2, JSON.stringify(note2));
+  await page.setInputFiles('header label:has-text("공통 서식") input', notePath2);
+  await page.waitForSelector('#diffModal.open');
+  ok(await page.$eval(`.diffAccept[value="${f0.id}"]`, el => !el.checked) && (await page.textContent('#diffBody')).includes('이 편집기에서 고친 서식'), 'U11 다시 불러오기: 고친 서식은 덮어쓰기 기본 꺼짐 + 안내');
+  await page.click('#diffModal button:has-text("반영")');
+  ok((await st()).forms.find(f => f.id === f0.id).title === '고친 제목', 'U11 그대로 반영하면 고친 내용 유지');
+
   ok(errors.length === 0, 'U10 페이지 오류 없음 ' + errors.join(' | '));
   ok(external.length === 0, 'U10 외부 요청 0건 ' + external.join(' '));
   await page.setViewportSize({ width: 1500, height: 900 });

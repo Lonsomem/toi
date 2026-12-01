@@ -126,7 +126,9 @@ var UI = (function () {
         if (d.changed.length) {
             html += '<p>내용이 바뀐 서식 <b>' + d.changed.length + '</b>건 — 반영할 것만 고르세요(안 고르면 지금 내용 유지):</p>';
             html += d.changed.map(function (ch) {
-                return '<label class="diff-row"><input type="checkbox" class="diffAccept" value="' + esc(ch.id) + '" checked> <b>' + esc(ch.before.title) + '</b>'
+                var mine = formById(ch.id), edited = !!(mine && mine.editedAt);
+                return '<label class="diff-row"><input type="checkbox" class="diffAccept" value="' + esc(ch.id) + '"' + (edited ? '' : ' checked') + '> <b>' + esc(ch.before.title) + '</b>'
+                    + (edited ? ' <span class="warn-text">✏️ 이 편집기에서 고친 서식(' + esc(mine.editedAt) + ') — 반영하면 고친 내용이 공통 서식 내용으로 바뀝니다</span>' : '')
                     + (ch.before.title !== ch.after.title ? ' → <b>' + esc(ch.after.title) + '</b>' : '')
                     + '<details><summary>내용 비교</summary><div class="diff-cols"><pre>' + esc(ch.before.content) + '</pre><pre>' + esc(ch.after.content) + '</pre></div></details></label>';
             }).join('');
@@ -232,7 +234,60 @@ var UI = (function () {
         if (state.previewFormId === id) state.previewFormId = '';
         changed();
     }
-    function showForm(id) { state.previewFormId = id; renderPreview(); }
+    function showForm(id) { state.previewFormId = id; renderFormLibrary(); renderPreview(); }
+
+    /* ---------------- 서식 편집 (2026-12-01) ----------------
+     * 편집기에서 고친 내용은 이 워크플로 파일에만 남는다(사건 관리 노트의 공통 서식은 그대로).
+     * 고친 서식에는 editedAt 표시 → 공통 서식을 다시 불러올 때 덮어쓰기가 기본으로 꺼짐. */
+    function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+    function addForm() {
+        var cur = formById(state.previewFormId);
+        var f = { id: WFCore.uid('wform'), sourceId: '', category: cur ? cur.category : '', title: '새 서식', content: '', editedAt: stamp() };
+        state.bundle.forms.push(f);
+        state.previewFormId = f.id;
+        changed();
+        var t = $('fmTitle'); if (t) { t.focus(); t.select(); }
+    }
+    function copyForm() {
+        var f = formById(state.previewFormId); if (!f) return;
+        var c = { id: WFCore.uid('wform'), sourceId: '', category: f.category, title: f.title + ' (복사)', content: f.content, editedAt: stamp() };
+        state.bundle.forms.push(c);
+        state.previewFormId = c.id;
+        changed();
+        toast('서식을 복사했습니다(공통 서식과는 연결 안 됨).');
+    }
+    function setForm(field, value) {
+        var f = formById(state.previewFormId); if (!f || f[field] === value) return;
+        f[field] = value;
+        f.editedAt = stamp();
+        changed();
+    }
+    /** 본문 입력 중 미리보기만 바로 갱신(저장은 칸을 벗어날 때) */
+    function livePreview(text) {
+        var f = formById(state.previewFormId), box = $('fmPreview'); if (!f || !box) return;
+        var c = testCase();
+        box.textContent = c ? WFCore.previewForm({ content: text }, c, state.test.db.template) : text;
+    }
+    function insertVar(code) {
+        var ta = $('fmContent'), f = formById(state.previewFormId); if (!ta || !f) return;
+        var a = ta.selectionStart, b = ta.selectionEnd, v = ta.value;
+        if (typeof a !== 'number') { a = b = v.length; }
+        var next = v.slice(0, a) + code + v.slice(b);
+        setForm('content', next);
+        var ta2 = $('fmContent');
+        if (ta2) { ta2.focus(); ta2.selectionStart = ta2.selectionEnd = a + code.length; }
+    }
+    function varChips() {
+        var caseVars = ['사건번호', '제목', '죄명', '범죄사실', '참고사항', '사건.접수단서'];
+        var roles = DEFAULT_ROLES.slice(0, 5);
+        if (state.test) {
+            var t = state.test.db.template;
+            roles = DBCore.roleOrder(t).filter(function (r) { return r !== 'case'; }).map(function (r) { var i = DBCore.roleInfo(t, r); return i ? i.label : ''; }).filter(Boolean);
+        }
+        var chip = function (code) { return '<button class="btn xs" onclick="UI.insertVar(' + q(code) + ')">' + esc(code) + '</button>'; };
+        return caseVars.map(function (n) { return chip('{{' + n + '}}'); }).join(' ') + ' ' + roles.map(function (r) { return chip('{{' + r + '.이름}}'); }).join(' ')
+            + ' ' + (roles[0] ? chip('{{#' + roles[0] + '}}{{순번}}. {{이름}}\n{{/' + roles[0] + '}}') : '');
+    }
 
     /* ---------------- 조건 편집 (단순 형태: 모두/하나라도 + 항목별 '아님') ---------------- */
     // 조건 위치: 'wf' = 워크플로 적용 조건, 'n:<i>' = 현재 단계 i번째 화살표
@@ -442,11 +497,12 @@ var UI = (function () {
         $('formLib').innerHTML = Object.keys(groups).map(function (k) {
             return '<div class="lib-group">' + esc(k) + '</div>' + groups[k].map(function (f) {
                 return '<div class="lib-item' + (f.id === state.previewFormId ? ' active' : '') + '"><a href="javascript:void 0" onclick="UI.showForm(' + q(f.id) + ')">' + esc(f.title || '(제목 없음)') + '</a>'
+                    + (f.editedAt ? ' <span class="muted" title="이 편집기에서 고침 ' + esc(f.editedAt) + '">✏️</span>' : '')
                     + ' <span class="muted">' + (used[f.id] ? '단계 ' + used[f.id] : '안 씀') + '</span>'
                     + (stage() && stage().formIds.indexOf(f.id) === -1 ? ' <button class="btn xs" onclick="UI.addFormToStage(' + q(f.id) + ')" title="지금 고른 단계에 추가">+단계</button>' : '')
                     + ' <button class="btn xs ghost" onclick="UI.deleteForm(' + q(f.id) + ')" title="목록에서 삭제">✕</button></div>';
             }).join('');
-        }).join('') || '<div class="muted">서식이 없습니다. 사건 관리 노트의 [📚 공통 서식 보관함만 내보내기] 파일을 불러오세요.</div>';
+        }).join('') || '<div class="muted">서식이 없습니다. 사건 관리 노트의 [📚 공통 서식 보관함만 내보내기] 파일을 불러오거나 [+ 새 서식]으로 만드세요.</div>';
     }
     function renderProblems() {
         var p = WFCore.validateBundle(state.bundle);
@@ -518,10 +574,23 @@ var UI = (function () {
     }
     function renderPreview() {
         var box = $('preview'), f = formById(state.previewFormId);
-        if (!f) { box.innerHTML = '<div class="muted">서식 이름을 누르면 여기에 보입니다.</div>'; return; }
+        if (!f) { box.innerHTML = '<div class="muted">서식 목록에서 이름을 누르면 여기서 고칠 수 있습니다. 새로 만들려면 [+ 새 서식].</div>'; return; }
         var c = testCase();
         var text = c ? WFCore.previewForm(f, c, state.test.db.template) : f.content;
-        box.innerHTML = '<div class="prev-title">' + esc(f.title) + ' <span class="muted">' + esc(f.category) + (c ? ' · 시험 사건 ' + esc(c.caseNumber) + ' 값으로 채움' : ' · 원문(시험 사건을 불러오면 값이 채워짐)') + '</span></div><pre>' + esc(text) + '</pre>';
+        var users = [];
+        state.bundle.workflows.forEach(function (w) { w.stages.forEach(function (s) { if (s.formIds.indexOf(f.id) !== -1) users.push(w.name + ' › ' + (s.name || '(이름 없음)')); }); });
+        box.innerHTML = '<div class="row"><input id="fmCat" style="width:8rem" value="' + esc(f.category) + '" placeholder="분류" list="dlFormCats" onchange="UI.setForm(\'category\', this.value)">'
+            + '<input id="fmTitle" class="grow" value="' + esc(f.title) + '" placeholder="서식 제목" onchange="UI.setForm(\'title\', this.value)">'
+            + '<button class="btn sm" onclick="UI.copyForm()" title="이 서식을 복사해 새 서식으로">⧉ 복사</button></div>'
+            + '<div class="muted" style="margin:0.25rem 0;">' + (f.sourceId ? '공통 서식에서 가져옴' : '이 편집기에서 만듦') + (f.editedAt ? ' · ✏️ 고침 ' + esc(f.editedAt) : '')
+            + ' · ' + (users.length ? '쓰는 단계: ' + esc(users.join(', ')) : '아직 쓰는 단계 없음') + '</div>'
+            + '<div class="var-chips"><span class="muted">변수 넣기(커서 위치):</span> ' + varChips() + '</div>'
+            + '<textarea id="fmContent" rows="12" style="width:100%; margin-top:0.3rem;" placeholder="서식 본문. {{사건번호}}, {{피의자.이름}}, {{#피의자}}…{{/피의자}}, {{값|기본값}} 사용 가능" oninput="UI.livePreview(this.value)" onchange="UI.setForm(\'content\', this.value)">' + esc(f.content) + '</textarea>'
+            + '<div class="prev-title" style="margin-top:0.4rem;">미리보기 <span class="muted">' + (c ? '시험 사건 ' + esc(c.caseNumber) + ' 값으로 채움' : '원문(🧪 시험 사건을 불러오면 값이 채워짐)') + '</span></div><pre id="fmPreview">' + esc(text) + '</pre>'
+            + '<div class="muted" style="margin-top:0.3rem;">고친 내용은 이 워크플로 파일에만 저장됩니다(사건 관리 노트의 공통 서식은 그대로). 노트 사건에는 🧭 [넣기] 할 때 들어갑니다.</div>';
+        var cats = {};
+        state.bundle.forms.forEach(function (x) { if (x.category) cats[x.category] = true; });
+        var dl = $('dlFormCats'); if (dl) dl.innerHTML = Object.keys(cats).map(function (k) { return '<option value="' + esc(k) + '">'; }).join('');
     }
 
     function init() {
@@ -537,7 +606,7 @@ var UI = (function () {
         addWorkflow: addWorkflow, selectWorkflow: selectWorkflow, setWf: setWf, copyWorkflow: copyWorkflow, deleteWorkflow: deleteWorkflow,
         addStage: addStage, selectStage: selectStage, setStage: setStage, setStart: setStart, moveStage: moveStage, deleteStage: deleteStage,
         addFormToStage: addFormToStage, removeFormFromStage: removeFormFromStage, addNext: addNext, setNext: setNext, removeNext: removeNext,
-        deleteForm: deleteForm, showForm: showForm,
+        deleteForm: deleteForm, showForm: showForm, addForm: addForm, copyForm: copyForm, setForm: setForm, livePreview: livePreview, insertVar: insertVar,
         condMode: condMode, condAdd: condAdd, condItem: condItem, condRemove: condRemove, condClear: condClear,
         loadTest: loadTest, selectTestCase: selectTestCase
     };
