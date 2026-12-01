@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>클립보드 점검 (한글 표 붙여넣기 확인용)</title>
+<!-- 진단용 단일 파일(외부 자원 없음). 한글(HWP)에서 표를 복사했을 때 브라우저에 어떤 형식이 오는지,
+     그 HTML 을 다시 복사해 한글에 붙이면 표로 들어가는지 확인한다. 데이터는 어디에도 저장·전송하지 않음.
+     결과에 따라 서식 편집기를 HTML(표 유지)로 바꿀지 결정 — docs/rich-forms.md -->
+<style>
+  body { font-family: "Malgun Gothic", "맑은 고딕", sans-serif; margin: 0; padding: 1rem 1.4rem; color: #1e293b; background: #f8fafc; font-size: 14px; }
+  h1 { font-size: 1.2rem; margin: 0 0 0.3rem; }
+  h2 { font-size: 1rem; margin: 1.2rem 0 0.4rem; }
+  .muted { color: #64748b; font-size: 0.85rem; }
+  #pasteBox { min-height: 90px; border: 2px dashed #94a3b8; border-radius: 8px; background: #fff; padding: 0.8rem; outline: none; }
+  #pasteBox:focus { border-color: #2563eb; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 0.7rem 0.9rem; margin-top: 0.6rem; }
+  table.res { border-collapse: collapse; }
+  table.res td, table.res th { border: 1px solid #e2e8f0; padding: 0.25rem 0.6rem; text-align: left; font-size: 0.85rem; }
+  .good { color: #15803d; font-weight: bold; }
+  .bad { color: #b91c1c; font-weight: bold; }
+  #preview { overflow: auto; max-height: 50vh; }
+  #preview table { border-collapse: collapse; }
+  #preview td, #preview th { border: 1px solid #94a3b8; }
+  pre { white-space: pre-wrap; word-break: break-all; background: #f1f5f9; border-radius: 6px; padding: 0.5rem; max-height: 30vh; overflow: auto; font-size: 0.75rem; }
+  button { font: inherit; padding: 0.4rem 0.9rem; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  ol li { margin-bottom: 0.25rem; }
+</style>
+</head>
+<body>
+<h1>📋 클립보드 점검 — 한글 표 붙여넣기 확인</h1>
+<div class="muted">이 페이지는 아무것도 저장하거나 보내지 않습니다. 개인정보가 없는 <b>빈 서식</b>으로 시험하세요.</div>
+
+<h2>1단계: 한글에서 표 복사 → 아래 칸에 붙여넣기(Ctrl+V)</h2>
+<ol class="muted">
+  <li>한글에서 표가 들어 있는 서식을 엽니다. 표 칸 하나에 <code>{{사건번호}}</code> 라고 적어 두면 변수 확인도 같이 됩니다.</li>
+  <li>표를 포함해 범위를 잡고 Ctrl+C.</li>
+  <li>아래 점선 칸을 누르고 Ctrl+V.</li>
+</ol>
+<div id="pasteBox" contenteditable="true">여기를 누르고 Ctrl+V</div>
+
+<div id="result" style="display:none;">
+  <h2>2단계: 결과</h2>
+  <div class="card"><table class="res" id="summary"></table></div>
+  <div class="card"><b>받은 표 미리보기</b> <span class="muted">(표 모양이 보이면 형식이 넘어온 것)</span><div id="preview"></div></div>
+
+  <h2>3단계: 다시 한글로 — 이 버튼을 누르고 한글 새 문서에 Ctrl+V</h2>
+  <div class="card">
+    <button class="primary" onclick="copyBack(false)">📋 받은 그대로 복사</button>
+    <button onclick="copyBack(true)">📋 정리한 HTML 로 복사</button>
+    <span class="muted" id="copyMsg"></span>
+    <div class="muted" style="margin-top:0.4rem;">
+      '받은 그대로' = 한글이 준 HTML 전체. '정리한 HTML' = 표·글자만 남기고 꾸밈을 줄인 것(서식 편집기에 실제로 저장하게 될 모양에 가까움).<br>
+      한글에 붙였을 때 <b>표로 들어오는지</b>, 칸 너비·테두리·글꼴이 어떤지 봐 주세요.
+    </div>
+  </div>
+
+  <h2>원문 (참고)</h2>
+  <div class="card"><b>text/html</b> <span class="muted" id="htmlLen"></span><pre id="rawHtml"></pre>
+    <b>text/plain</b><pre id="rawText"></pre></div>
+</div>
+
+<script>
+var got = { html: '', text: '' };
+
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+/** 표·글자만 남기는 정리(스크립트·스타일·주석·이미지 바깥 참조 제거, 표 구조와 병합 칸만 유지) */
+function cleanHtml(html) {
+  var doc = new DOMParser().parseFromString(html, 'text/html');
+  var keepTags = { TABLE: 1, TBODY: 1, THEAD: 1, TR: 1, TD: 1, TH: 1, P: 1, BR: 1, B: 1, STRONG: 1, U: 1, I: 1, SPAN: 1, DIV: 1, COLGROUP: 1, COL: 1 };
+  var keepAttr = { colspan: 1, rowspan: 1, width: 1 };
+  function walk(node) {
+    var kids = Array.prototype.slice.call(node.childNodes);
+    kids.forEach(function (k) {
+      if (k.nodeType === 8) { k.remove(); return; }
+      if (k.nodeType !== 1) return;
+      if (/^(SCRIPT|STYLE|META|LINK|TITLE|XML|IMG|OBJECT|IFRAME)$/.test(k.tagName) || k.tagName.indexOf(':') !== -1) { k.remove(); return; }
+      walk(k);
+      if (!keepTags[k.tagName]) { while (k.firstChild) k.parentNode.insertBefore(k.firstChild, k); k.remove(); return; }
+      Array.prototype.slice.call(k.attributes).forEach(function (a) {
+        if (!keepAttr[a.name.toLowerCase()]) k.removeAttribute(a.name);
+      });
+      if (k.tagName === 'TABLE') k.setAttribute('border', '1');
+    });
+  }
+  walk(doc.body);
+  return doc.body.innerHTML.replace(/\s*<span>\s*<\/span>\s*/g, '');
+}
+
+function row(k, v, cls) { return '<tr><th>' + esc(k) + '</th><td' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</td></tr>'; }
+
+document.getElementById('pasteBox').addEventListener('paste', function (e) {
+  e.preventDefault();
+  var cd = e.clipboardData || window.clipboardData;
+  var types = cd && cd.types ? Array.prototype.slice.call(cd.types) : [];
+  got.html = cd.getData('text/html') || '';
+  got.text = cd.getData('text/plain') || cd.getData('Text') || '';
+  var doc = new DOMParser().parseFromString(got.html, 'text/html');
+  var tables = doc.querySelectorAll('table').length, cells = doc.querySelectorAll('td,th').length;
+  var merged = doc.querySelectorAll('[colspan],[rowspan]').length;
+  var imgs = Array.prototype.slice.call(doc.querySelectorAll('img')).map(function (i) { return (i.getAttribute('src') || '').split(':')[0] || '(없음)'; });
+  var bodyText = doc.body ? doc.body.textContent : '';
+  var vars = (got.text.match(/\{\{[^}]+\}\}/g) || []);
+  var varsInHtml = vars.filter(function (v) { return got.html.indexOf(v) !== -1; });
+  var varsInText = vars.filter(function (v) { return bodyText.indexOf(v) !== -1; });
+  var html = '';
+  html += row('받은 형식', esc(types.join(', ') || '(알 수 없음)'));
+  html += row('HTML 형식', got.html ? '<span class="good">있음</span> (' + got.html.length.toLocaleString() + '자)' : '<span class="bad">없음 — 표를 HTML 로 받을 수 없음</span>');
+  html += row('표 / 칸 / 병합 칸', tables + '개 / ' + cells + '개 / ' + merged + '개', tables ? 'good' : 'bad');
+  html += row('이미지', imgs.length ? imgs.length + '개 (주소 종류: ' + esc(imgs.join(', ')) + ')' : '없음');
+  if (vars.length) {
+    html += row('{{변수}} (글자에서 찾음)', esc(vars.join(' ')));
+    html += row('HTML 안에서 변수가 붙어 있음', varsInHtml.length === vars.length ? '<span class="good">예 — 그대로 치환 가능</span>' : '<span class="bad">아니오 ' + (vars.length - varsInHtml.length) + '개가 태그로 쪼개짐</span>' + (varsInText.length === vars.length ? ' (글자만 보면 붙어 있음 → 치환 방법을 바꾸면 가능)' : ''));
+  } else {
+    html += row('{{변수}}', '<span class="muted">없음 (표 칸에 {{사건번호}} 를 적고 다시 해 보면 확인 가능)</span>');
+  }
+  html += row('정리 후 크기', got.html ? cleanHtml(got.html).length.toLocaleString() + '자' : '-');
+  document.getElementById('summary').innerHTML = html;
+  document.getElementById('preview').innerHTML = got.html ? cleanHtml(got.html) : '<pre>' + esc(got.text) + '</pre>';
+  document.getElementById('rawHtml').textContent = got.html.length > 20000 ? got.html.slice(0, 20000) + '\n… (이하 생략)' : got.html;
+  document.getElementById('htmlLen').textContent = got.html ? '(' + got.html.length.toLocaleString() + '자)' : '';
+  document.getElementById('rawText').textContent = got.text;
+  document.getElementById('result').style.display = '';
+  this.innerHTML = '붙여넣기 받음 ✓ (다시 하려면 여기를 누르고 Ctrl+V)';
+});
+
+/** 선택한 HTML 을 text/html + text/plain 으로 클립보드에 넣음(구형 브라우저도 되는 copy 이벤트 방식) */
+function copyBack(clean) {
+  if (!got.html && !got.text) return;
+  var html = clean ? cleanHtml(got.html) : got.html;
+  var onCopy = function (e) {
+    e.preventDefault();
+    if (html) e.clipboardData.setData('text/html', html);
+    e.clipboardData.setData('text/plain', got.text);
+  };
+  document.addEventListener('copy', onCopy);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+  document.removeEventListener('copy', onCopy);
+  document.getElementById('copyMsg').textContent = ok ? '복사됨 — 한글 새 문서에 Ctrl+V 해 보세요.' : '복사 실패';
+}
+</script>
+</body>
+</html>

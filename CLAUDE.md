@@ -22,6 +22,7 @@
 | `pdf-tools/src/*`, `pdf-tools/vendor/*` | 위 파일의 소스·내장 PDF.js (수정 후 `python3 pdf-tools/build.py`) | 〃 |
 | `qr-tools/tests/*` | 수동 실행 테스트 스크립트 | `qr-tools/tests/README.md` |
 | `case-import.html` | (보류) 사건목록 가져오기 범용 버전 — URL fetch/클립보드 자동 붙여넣기/사건별 상세조회/정규식 값 변환까지 갖춘 독립 도구였으나, 사용자가 "다 집어치우고 단순하게"라고 요청(2026-11-19)해 **`case-note.html`에 내장된 단순 버전으로 대체**. 파일은 남겨뒀지만 현재 권장 경로 아님 | `docs/case-import.md` |
+| `clipboard-check.html` | (진단용, 2026-12-01) 한글(HWP) 표를 복사했을 때 브라우저가 받는 형식(HTML 유무·표·쪼개진 변수) 확인 + 다시 복사해 한글에 표로 들어가는지 확인. 서식 편집기를 표 유지(HTML)로 바꿀지 결정용 | `docs/rich-forms.md` |
 | `json-viewer.html` | 범용 JSON 트리 뷰어(붙여넣기/파일/URL). 특정 기능에 종속되지 않는 독립 도구 — 트리로 펼쳐보기·검색·경로/값 복사 | `docs/json-viewer.md` |
 | (미구현) 내부망 로컬 LLM | QR 전송 대신 내부망 PC에 경량 LLM(Qwen) + RAG 로 매뉴얼 질의. 모델 선택·반입 절차만 검토됨, 코드 없음 | `docs/local-llm.md` |
 
