@@ -9,7 +9,6 @@ var UI = (function () {
     var STORE_KEY = 'TOI_WORKFLOW_BUILDER_V1';
     var CLUES = ['고소', '고발', '진정', '인지', '신고', '이송', '수사의뢰'];
     var DEFAULT_ROLES = ['고소인', '피고소인', '참고인', '피의자', '피해자', '고발인', '피고발인', '진정인', '피진정인'];
-    var TYPE_LABEL = { clue: '접수단서', charge: '죄명', roleCount: '관계인 인원', suspectIdentified: '피의자 특정', checklistDone: '할 일 완료' };
 
     var state = {
         bundle: WFCore.emptyBundle(),
@@ -18,7 +17,10 @@ var UI = (function () {
         dirty: false,
         test: null,              // { db, caseId }
         previewFormId: '',
-        pendingDiff: null
+        pendingDiff: null,
+        libId: '',               // 고친 조건 부품
+        partSel: {},             // 부품으로 만들 단계 체크
+        insertPartId: '', pendingParts: null
     };
 
     /* ---------------- 공통 도구 ---------------- */
@@ -289,73 +291,130 @@ var UI = (function () {
             + ' ' + (roles[0] ? chip('{{#' + roles[0] + '}}{{순번}}. {{이름}}\n{{/' + roles[0] + '}}') : '');
     }
 
-    /* ---------------- 조건 편집 (단순 형태: 모두/하나라도 + 항목별 '아님') ---------------- */
-    // 조건 위치: 'wf' = 워크플로 적용 조건, 'n:<i>' = 현재 단계 i번째 화살표
+    /* ---------------- 조건 편집 (나무 모양, ADR-0004) ----------------
+     * 조건 위치(where): 'wf' = 워크플로 추천 조건, 'n:<i>' = 현재 단계 i번째 화살표, 'lib:<id>' = 조건 부품.
+     * 경로(path): 묶음 안 번호를 '.'로 이은 글자('' = 맨 위). { not: X } 는 그 자리의 '아님' 체크로 다룸.
+     * 맨 위가 묶음이 아니면(파일에서 온 단일 조건·조건 부품 부르기) 고칠 때 { all:[그것] }(같은 뜻)으로 바꿈. */
+    function condLib() { if (!Array.isArray(state.bundle.conditions)) state.bundle.conditions = []; return state.bundle.conditions; }
+    function libById(id) { return condLib().filter(function (x) { return x.id === id; })[0] || null; }
     function condGet(where) {
         if (where === 'wf') { var w = wf(); return w ? w.appliesWhen : null; }
+        if (where.indexOf('lib:') === 0) { var x = libById(where.slice(4)); return x ? x.cond : null; }
         var s = stage(), i = parseInt(where.slice(2), 10);
         return s && s.next[i] ? s.next[i].when : null;
     }
-    function condSet(where, c) {
+    function condSetRaw(where, c) {
         if (where === 'wf') { var w = wf(); if (w) w.appliesWhen = c; }
+        else if (where.indexOf('lib:') === 0) { var x = libById(where.slice(4)); if (x) x.cond = c; }
         else { var s = stage(), i = parseInt(where.slice(2), 10); if (s && s.next[i]) s.next[i].when = c; }
-        changed();
     }
-    function isLeaf(c) { return c && typeof c === 'object' && typeof c.type === 'string'; }
-    function toEditable(c) {
-        if (!c) return { mode: 'none', items: [] };
-        var item = function (x) { return isLeaf(x) ? { neg: false, leaf: x } : (x && isLeaf(x.not)) ? { neg: true, leaf: x.not } : null; };
-        var one = item(c);
-        if (one) return { mode: 'all', items: [one] };
-        var key = Array.isArray(c.all) ? 'all' : Array.isArray(c.any) ? 'any' : '';
-        if (!key) return { complex: true };
-        var items = c[key].map(item);
-        if (items.some(function (x) { return !x; })) return { complex: true };
-        return { mode: key, items: items };
+    function isGroup(x) { return !!x && typeof x === 'object' && (Array.isArray(x.all) || Array.isArray(x.any)); }
+    function unNot(x) { return (x && typeof x === 'object' && x.not !== undefined && !isGroup(x) && !x.type) ? x.not : x; }
+    function kids(g) { return g.all || g.any; }
+    function rootGroup(where) {
+        var c = condGet(where);
+        if (c && !isGroup(c)) { c = { all: [c] }; condSetRaw(where, c); }
+        return c;
     }
-    function fromEditable(e) {
-        if (e.mode === 'none' || !e.items.length) return null;
-        var list = e.items.map(function (it) { return it.neg ? { not: it.leaf } : it.leaf; });
-        var o = {}; o[e.mode] = list; return o;
+    function pathArr(p) { return p === '' ? [] : String(p).split('.').map(Number); }
+    function groupAt(where, path) {
+        var g = rootGroup(where), ps = pathArr(path);
+        for (var i = 0; i < ps.length; i++) { if (!g) return null; g = unNot(kids(g)[ps[i]]); if (!isGroup(g)) return null; }
+        return g;
     }
+    function parentOf(where, path) { var ps = pathArr(path), idx = ps.pop(); return { g: groupAt(where, ps.join('.')), i: idx }; }
     function newLeaf(type) {
         switch (type) {
             case 'charge': return { type: 'charge', op: 'includes', value: '' };
+            case 'status': return { type: 'status', op: 'eq', value: '' };
+            case 'text': return { type: 'text', field: 'crimeFact', op: 'includes', value: '' };
+            case 'field': return { type: 'field', role: '사건', field: '', op: 'eq', value: '' };
             case 'roleCount': return { type: 'roleCount', role: '피의자', op: 'gte', value: 1 };
             case 'suspectIdentified': return { type: 'suspectIdentified', roles: ['피의자', '피고소인'], value: true };
             case 'checklistDone': return { type: 'checklistDone', text: '', value: true };
+            case 'daysSince': return { type: 'daysSince', field: 'createdAt', op: 'gte', value: 30 };
+            case 'stageInserted': { var w = wf(); return { type: 'stageInserted', stageId: w && w.stages[0] ? w.stages[0].id : '', value: true }; }
+            case 'ref': return { type: 'ref', id: condLib()[0] ? condLib()[0].id : '' };
             default: return { type: 'clue', op: 'eq', value: '' };
         }
     }
-    function condMode(where, mode) {
-        var e = toEditable(condGet(where)); if (e.complex) return;
-        e.mode = mode;
-        if (mode !== 'none' && !e.items.length) e.items.push({ neg: false, leaf: newLeaf('clue') });
-        condSet(where, fromEditable(e));
+    function condRootMode(where, mode) {
+        var c = condGet(where);
+        if (mode === 'none') {
+            if (c && !confirm('이 조건을 지울까요?')) { render(); return; }
+            condSetRaw(where, null); changed(); return;
+        }
+        var o = {};
+        if (!c) o[mode] = [newLeaf('clue')];
+        else if (!isGroup(c)) o[mode] = [c];
+        else o[mode] = kids(c);
+        condSetRaw(where, o); changed();
     }
-    function condAdd(where) {
-        var e = toEditable(condGet(where)); if (e.complex) return;
-        if (e.mode === 'none') e.mode = 'all';
-        e.items.push({ neg: false, leaf: newLeaf('clue') });
-        condSet(where, fromEditable(e));
+    function condGroupMode(where, path, mode) {
+        if (path === '') { condRootMode(where, mode); return; }
+        var p = parentOf(where, path); if (!p.g) return;
+        var cur = kids(p.g)[p.i], g = unNot(cur), o = {};
+        if (!isGroup(g)) return;
+        o[mode] = kids(g);
+        kids(p.g)[p.i] = g !== cur ? { not: o } : o;
+        changed();
     }
-    function condItem(where, i, field, value) {
-        var e = toEditable(condGet(where)); if (e.complex || !e.items[i]) return;
-        var it = e.items[i];
-        if (field === 'neg') it.neg = !!value;
-        else if (field === 'type') it.leaf = newLeaf(value);
-        else if (field === 'value' && it.leaf.type === 'roleCount') { var n = parseInt(value, 10); it.leaf.value = isNaN(n) || n < 0 ? 0 : n; }
-        else if (field === 'bool') it.leaf.value = value === 'true';
-        else if (field === 'roles') it.leaf.roles = String(value).split(/[,·\s]+/).filter(Boolean);
-        else it.leaf[field] = value;
-        condSet(where, fromEditable(e));
+    function condAdd(where, path, kind) {
+        var g = path === '' && !condGet(where) ? null : groupAt(where, path);
+        if (!g) { if (path !== '') return; g = { all: [] }; condSetRaw(where, g); }
+        kids(g).push(kind === 'group' ? { all: [newLeaf('clue')] } : kind === 'ref' ? newLeaf('ref') : newLeaf('clue'));
+        changed();
     }
-    function condRemove(where, i) {
-        var e = toEditable(condGet(where)); if (e.complex) return;
-        e.items.splice(i, 1);
-        condSet(where, fromEditable(e));
+    function condRemove(where, path) {
+        var p = parentOf(where, path); if (!p.g) return;
+        kids(p.g).splice(p.i, 1);
+        if (pathArr(path).length === 1 && !kids(p.g).length) condSetRaw(where, null);
+        changed();
     }
-    function condClear(where) { if (confirm('이 조건을 지울까요?')) condSet(where, null); }
+    function condNeg(where, path, on) {
+        var p = parentOf(where, path); if (!p.g) return;
+        var inner = unNot(kids(p.g)[p.i]);
+        kids(p.g)[p.i] = on ? { not: inner } : inner;
+        changed();
+    }
+    function condLeaf(where, path, field, value) {
+        var p = parentOf(where, path); if (!p.g) return;
+        var cur = kids(p.g)[p.i], L = unNot(cur), neg = L !== cur;
+        if (field === 'type') L = newLeaf(value);
+        else if (field === 'value' && (L.type === 'roleCount' || L.type === 'daysSince')) { var n = parseInt(value, 10); L.value = isNaN(n) || n < 0 ? 0 : n; }
+        else if (field === 'bool') L.value = value === 'true';
+        else if (field === 'roles') L.roles = String(value).split(/[,·\s]+/).filter(Boolean);
+        else if (field === 'dateField') L.field = value === 'field' ? '사건.' : value;
+        else if (field === 'dateFieldName') L.field = '사건.' + String(value).trim();
+        else L[field] = value;
+        kids(p.g)[p.i] = neg ? { not: L } : L;
+        changed();
+    }
+    /** 이 자리(또는 전체)를 조건 부품으로 저장하고, 그 자리는 부품을 부르게 바꿈(연결) */
+    function condSaveAsPart(where, path) {
+        var node, p = null;
+        if (path === '') node = condGet(where);
+        else { p = parentOf(where, path); node = p.g ? kids(p.g)[p.i] : null; }
+        if (!node) return;
+        var name = prompt('조건 부품 이름 (예: 피의자 특정됨)', '');
+        if (!name || !name.trim()) return;
+        var item = { id: WFCore.uid('cond'), name: name.trim(), memo: '', cond: JSON.parse(JSON.stringify(node)) };
+        condLib().push(item);
+        var ref = { type: 'ref', id: item.id };
+        if (path === '') condSetRaw(where, ref); else kids(p.g)[p.i] = ref;
+        state.libId = item.id;
+        changed();
+        toast('조건 부품 "' + item.name + '"으로 저장했습니다. 이 자리는 그 부품을 부릅니다(부품을 고치면 함께 바뀜).');
+    }
+    function stageNameAny(id) {
+        var name = '';
+        state.bundle.workflows.concat(state.bundle.parts || []).forEach(function (w) { w.stages.forEach(function (s) { if (s.id === id) name = s.name; }); });
+        return name;
+    }
+    function describe(c) { return WFCore.describeCondition(c, condLib(), stageNameAny); }
+
+    var TYPE_LABEL = { clue: '접수단서', charge: '죄명', status: '상태', text: '사건 글자 칸', field: '필드 값', roleCount: '관계인 인원', suspectIdentified: '피의자 특정',
+                       checklistDone: '할 일 완료', daysSince: '날짜 경과', stageInserted: '단계 항목 넣음', ref: '🧩 조건 부품' };
 
     function roleNames() {
         var names = DEFAULT_ROLES.slice();
@@ -365,51 +424,223 @@ var UI = (function () {
         }
         return names;
     }
+    function fieldNames() {
+        var names = ['이름', '주민번호', '연락처', '주소', '피해금액', '피해금액합계', '일시', '접수단서'];
+        if (state.test) {
+            var t = state.test.db.template;
+            Object.keys(t.personRoleFields || {}).forEach(function (r) { (t.personRoleFields[r] || []).forEach(function (f) { if (f.name && names.indexOf(f.name) === -1) names.push(f.name); }); });
+        }
+        return names;
+    }
     function checklistTexts() {
         var all = [];
         state.bundle.workflows.forEach(function (w) { w.stages.forEach(function (s) { s.checklist.forEach(function (t) { if (all.indexOf(t) === -1) all.push(t); }); }); });
         return all;
     }
-    function sel(options, value, handler) {
-        return '<select onchange="' + handler + '">' + options.map(function (o) {
+    function sel(options, value, handler, cls) {
+        return '<select' + (cls ? ' class="' + cls + '"' : '') + ' onchange="' + handler + '">' + options.map(function (o) {
             return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(value) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
         }).join('') + '</select>';
     }
     function renderCond(where) {
-        var c = condGet(where);
-        var e = toEditable(c);
-        var W = q(where);
-        if (e.complex) {
-            return '<div class="cond"><div class="cond-text">' + esc(WFCore.describeCondition(c)) + '</div><div class="muted">여러 겹으로 묶인 조건이라 이 화면에서는 고칠 수 없습니다(파일에서 직접). <button class="btn sm" onclick="UI.condClear(' + W + ')">지우기</button></div></div>';
-        }
-        var html = '<div class="cond">';
-        html += sel([['none', '조건 없음'], ['all', '모두 만족'], ['any', '하나라도 만족']], e.mode, 'UI.condMode(' + W + ', this.value)');
-        e.items.forEach(function (it, i) {
-            var L = it.leaf, h = function (field) { return 'UI.condItem(' + W + ', ' + i + ', ' + q(field) + ', this.value)'; };
-            html += '<div class="cond-row"><label class="neg"><input type="checkbox"' + (it.neg ? ' checked' : '') + ' onchange="UI.condItem(' + W + ', ' + i + ', \'neg\', this.checked)">아님</label>';
-            html += sel(Object.keys(TYPE_LABEL).map(function (k) { return [k, TYPE_LABEL[k]]; }), L.type, h('type'));
-            if (L.type === 'clue') {
-                html += sel([['eq', '같음'], ['ne', '다름']], L.op, h('op'));
-                html += '<input list="dlClues" value="' + esc(L.value) + '" placeholder="고소" onchange="' + h('value') + '">';
-            } else if (L.type === 'charge') {
-                html += sel([['includes', '포함'], ['eq', '같음']], L.op, h('op'));
-                html += '<input value="' + esc(L.value) + '" placeholder="사기" onchange="' + h('value') + '">';
-            } else if (L.type === 'roleCount') {
-                html += '<input list="dlRoles" class="w7" value="' + esc(L.role) + '" onchange="' + h('role') + '">';
-                html += '<input type="number" min="0" class="w4" value="' + esc(L.value) + '" onchange="' + h('value') + '">명';
-                html += sel([['gte', '이상'], ['eq', '같음'], ['lte', '이하']], L.op, h('op'));
-            } else if (L.type === 'suspectIdentified') {
-                html += '<input class="w12" title="분류 이름(쉼표로 구분)" value="' + esc((L.roles || []).join(', ')) + '" onchange="' + h('roles') + '">';
-                html += sel([['true', '특정됨'], ['false', '특정 안 됨']], String(L.value !== false), h('bool'));
-            } else if (L.type === 'checklistDone') {
-                html += '<input list="dlChecklist" class="w12" value="' + esc(L.text) + '" placeholder="할 일 문구" onchange="' + h('text') + '">';
-                html += sel([['true', '완료'], ['false', '미완료']], String(L.value !== false), h('bool'));
-            }
-            html += '<button class="btn sm ghost" title="이 조건 삭제" onclick="UI.condRemove(' + W + ', ' + i + ')">✕</button></div>';
+        var c = condGet(where), W = q(where);
+        if (!c) return '<div class="cond">' + sel([['none', '조건 없음'], ['all', '모두 만족'], ['any', '하나라도 만족']], 'none', 'UI.condRootMode(' + W + ', this.value)') + '</div>';
+        return '<div class="cond">' + renderGroup(where, isGroup(c) ? c : { all: [c] }, '', true) + '<div class="cond-text">' + esc(describe(c)) + '</div></div>';
+    }
+    function renderGroup(where, g, path, root) {
+        var W = q(where), P = q(path), isLib = where.indexOf('lib:') === 0;
+        var modes = [['all', '모두 만족'], ['any', '하나라도 만족']];
+        var h = '<div class="cond-group' + (root ? ' root' : '') + '">' + sel(root ? [['none', '조건 없음']].concat(modes) : modes, g.all ? 'all' : 'any', 'UI.condGroupMode(' + W + ', ' + P + ', this.value)');
+        kids(g).forEach(function (child, i) {
+            var cp = path === '' ? String(i) : path + '.' + i, CP = q(cp), inner = unNot(child);
+            h += '<div class="cond-row"><label class="neg"><input type="checkbox"' + (inner !== child ? ' checked' : '') + ' onchange="UI.condNeg(' + W + ', ' + CP + ', this.checked)">아님</label>'
+                + (isGroup(inner) ? renderGroup(where, inner, cp, false) : renderLeaf(where, inner, cp))
+                + '<span class="cond-acts"><button class="btn xs ghost" title="이 조건을 이름 붙여 조건 부품으로 저장(다른 곳에서 다시 씀)" onclick="UI.condSaveAsPart(' + W + ', ' + CP + ')">🧩</button>'
+                + '<button class="btn xs ghost" title="삭제" onclick="UI.condRemove(' + W + ', ' + CP + ')">✕</button></span></div>';
         });
-        if (e.mode !== 'none') html += '<button class="btn sm" onclick="UI.condAdd(' + W + ')">+ 조건</button>';
-        html += '<div class="cond-text">' + esc(WFCore.describeCondition(c)) + '</div></div>';
-        return html;
+        h += '<div class="cond-add"><button class="btn xs" onclick="UI.condAdd(' + W + ', ' + P + ', \'leaf\')">+ 조건</button> '
+            + '<button class="btn xs" onclick="UI.condAdd(' + W + ', ' + P + ', \'group\')" title="안에 묶음(그리고/또는)을 하나 더">+ 묶음</button>'
+            + (condLib().length ? ' <button class="btn xs" onclick="UI.condAdd(' + W + ', ' + P + ', \'ref\')">+ 🧩 조건 부품</button>' : '')
+            + (root && !isLib ? ' <button class="btn xs ghost" onclick="UI.condSaveAsPart(' + W + ', \'\')" title="이 조건 전체를 조건 부품으로 저장">🧩 전체 저장</button>' : '')
+            + '</div></div>';
+        return h;
+    }
+    function renderLeaf(where, L, path) {
+        var W = q(where), CP = q(path);
+        var h = function (field) { return 'UI.condLeaf(' + W + ', ' + CP + ', ' + q(field) + ', this.value)'; };
+        var out = sel(Object.keys(TYPE_LABEL).map(function (k) { return [k, TYPE_LABEL[k]]; }), L.type, h('type'));
+        var opSel = function () { return sel(WFCore.COMPARE_OPS.map(function (k) { return [k, WFCore.OPS[k]]; }), L.op, h('op')); };
+        var valIn = function (list, ph, cls) {
+            if (L.op === 'empty' || L.op === 'notEmpty') return '';
+            return '<input' + (list ? ' list="' + list + '"' : '') + (cls ? ' class="' + cls + '"' : '') + ' value="' + esc(L.value) + '" placeholder="' + esc(L.op === 'in' ? '여러 값은 쉼표로 (예: 고소, 고발)' : ph) + '" onchange="' + h('value') + '">';
+        };
+        switch (L.type) {
+            case 'clue': out += opSel() + valIn('dlClues', '고소'); break;
+            case 'charge': out += opSel() + valIn('', '사기'); break;
+            case 'status': out += opSel() + valIn('dlStatus', '수사중'); break;
+            case 'text': out += sel(Object.keys(WFCore.TEXT_FIELDS).map(function (k) { return [k, WFCore.TEXT_FIELDS[k]]; }), L.field, h('field')) + opSel() + valIn('', '보이스피싱', 'w12'); break;
+            case 'field':
+                out += '<input list="dlRolesAll" class="w7" value="' + esc(L.role) + '" title="사건(사건공통) 또는 분류 이름" onchange="' + h('role') + '">.'
+                    + '<input list="dlFieldNames" class="w7" value="' + esc(L.field) + '" placeholder="필드 이름" onchange="' + h('field') + '">' + opSel() + valIn('', '1000만'); break;
+            case 'roleCount':
+                out += '<input list="dlRoles" class="w7" value="' + esc(L.role) + '" onchange="' + h('role') + '">'
+                    + '<input type="number" min="0" class="w4" value="' + esc(L.value) + '" onchange="' + h('value') + '">명'
+                    + sel([['gte', '이상'], ['eq', '같음'], ['lte', '이하']], L.op, h('op')); break;
+            case 'suspectIdentified':
+                out += '<input class="w12" title="분류 이름(쉼표로 구분)" value="' + esc((L.roles || []).join(', ')) + '" onchange="' + h('roles') + '">'
+                    + sel([['true', '특정됨'], ['false', '특정 안 됨']], String(L.value !== false), h('bool')); break;
+            case 'checklistDone':
+                out += '<input list="dlChecklist" class="w12" value="' + esc(L.text) + '" placeholder="할 일 문구" onchange="' + h('text') + '">'
+                    + sel([['true', '완료'], ['false', '미완료']], String(L.value !== false), h('bool')); break;
+            case 'daysSince': {
+                var isField = String(L.field || '').indexOf('사건.') === 0;
+                out += sel([['createdAt', '사건 생성일'], ['updatedAt', '마지막 수정일'], ['field', '사건공통 필드…']], isField ? 'field' : L.field, h('dateField'))
+                    + (isField ? '<input list="dlFieldNames" class="w7" value="' + esc(L.field.slice(3)) + '" placeholder="일시" onchange="' + h('dateFieldName') + '">' : '')
+                    + '로부터 <input type="number" min="0" class="w4" value="' + esc(L.value) + '" onchange="' + h('value') + '">일'
+                    + sel([['gte', '이상 지남'], ['lte', '이내']], L.op, h('op')); break;
+            }
+            case 'stageInserted': {
+                var lib = where.indexOf('lib:') === 0, opts = [];
+                state.bundle.workflows.forEach(function (w) {
+                    if (!lib && w.id !== state.wfId) return;
+                    w.stages.forEach(function (s) { opts.push([s.id, (lib ? w.name + ' › ' : '') + (s.name || '(이름 없음)')]); });
+                });
+                if (L.stageId && !opts.some(function (o) { return o[0] === L.stageId; })) opts.unshift([L.stageId, stageNameAny(L.stageId) || '(없는 단계)']);
+                out += sel(opts.length ? opts : [['', '(단계 없음)']], L.stageId, h('stageId')) + sel([['true', '항목을 넣었음'], ['false', '안 넣었음']], String(L.value !== false), h('bool')); break;
+            }
+            case 'ref': {
+                var lopts = condLib().map(function (x) { return [x.id, x.name]; });
+                if (!libById(L.id)) lopts.unshift([L.id, '(없는 조건 부품)']);
+                out += sel(lopts, L.id, h('id')) + (libById(L.id) ? ' <a href="javascript:void 0" onclick="UI.selectLib(' + q(L.id) + ')" title="조건 부품 고치기(쓰는 곳 전부 바뀜)">고치기</a>' : ''); break;
+            }
+        }
+        return '<span class="cond-leaf">' + out + '</span>';
+    }
+
+    /* ---------------- 조건 부품 보관함 ---------------- */
+    function addLib() {
+        var item = { id: WFCore.uid('cond'), name: '새 조건 부품', memo: '', cond: null };
+        condLib().push(item); state.libId = item.id; changed();
+    }
+    function selectLib(id) { state.libId = state.libId === id ? '' : id; render(); var el = $('libCard'); if (el && state.libId) el.scrollIntoView({ block: 'nearest' }); }
+    function setLib(field, value) { var x = libById(state.libId); if (!x) return; x[field] = value; changed(); }
+    function deleteLib(id) {
+        var users = WFCore.conditionUsers(state.bundle, id);
+        if (users.length) { alert('이 조건 부품을 쓰는 곳이 있어 지울 수 없습니다:\n' + users.join('\n')); return; }
+        var x = libById(id); if (!x || !confirm('조건 부품 "' + x.name + '"을(를) 지울까요?')) return;
+        state.bundle.conditions = condLib().filter(function (y) { return y.id !== id; });
+        if (state.libId === id) state.libId = '';
+        changed();
+    }
+    function renderLibCard() {
+        var html = condLib().map(function (x) {
+            var n = WFCore.conditionUsers(state.bundle, x.id).length;
+            return '<div class="lib-item' + (x.id === state.libId ? ' active' : '') + '"><a href="javascript:void 0" onclick="UI.selectLib(' + q(x.id) + ')">🧩 ' + esc(x.name) + '</a>'
+                + ' <span class="muted">' + esc(describe(x.cond)) + ' · 쓰는 곳 ' + n + '</span> <button class="btn xs ghost" onclick="UI.deleteLib(' + q(x.id) + ')">✕</button></div>';
+        }).join('') || '<div class="muted">자주 쓰는 조건을 이름 붙여 두는 곳입니다. 조건 옆 🧩 버튼이나 [+ 조건 부품]으로 만듭니다. 부품을 고치면 그 부품을 부르는 곳 전부에 반영됩니다.</div>';
+        var x = libById(state.libId);
+        if (x) {
+            html += '<div class="lib-edit"><div class="row"><label>이름</label><input class="grow" value="' + esc(x.name) + '" onchange="UI.setLib(\'name\', this.value)"></div>'
+                + '<div class="row"><label>메모</label><input class="grow" value="' + esc(x.memo) + '" onchange="UI.setLib(\'memo\', this.value)"></div>'
+                + '<div class="row top"><label>조건</label><div class="grow">' + renderCond('lib:' + x.id) + '</div></div>'
+                + '<div class="muted">쓰는 곳: ' + esc(WFCore.conditionUsers(state.bundle, x.id).join(', ') || '없음') + '</div></div>';
+        }
+        $('libBody').innerHTML = html;
+    }
+
+    /* ---------------- 단계 부품 (복사 방식, ADR-0004) ---------------- */
+    function parts() { if (!Array.isArray(state.bundle.parts)) state.bundle.parts = []; return state.bundle.parts; }
+    function partById(id) { return parts().filter(function (x) { return x.id === id; })[0] || null; }
+    function togglePartSel(id, on) { if (on) state.partSel[id] = true; else delete state.partSel[id]; renderWorkflowEditor(); }
+    function savePart(all) {
+        var w = wf(); if (!w) return;
+        var ids = all ? w.stages.map(function (s) { return s.id; }) : w.stages.filter(function (s) { return state.partSel[s.id]; }).map(function (s) { return s.id; });
+        if (!ids.length) { toast('부품으로 만들 단계를 체크하세요.', 'err'); return; }
+        var name = prompt('부품 이름 (같은 이름이 있으면 덮어씀)', all ? w.name : '');
+        if (!name || !name.trim()) return;
+        name = name.trim();
+        var old = parts().filter(function (x) { return x.name === name; })[0];
+        if (old && !confirm('부품 "' + name + '"이(가) 이미 있습니다. 덮어쓸까요?\n(이 부품을 넣어 둔 워크플로에는 [다시 맞추기] 표시가 뜹니다)')) return;
+        var p = WFCore.makePart(w, ids, { name: name, id: old ? old.id : undefined, memo: old ? old.memo : '', rev: old ? old.rev + 1 : 1, now: stamp() });
+        if (old) state.bundle.parts = parts().map(function (x) { return x.id === old.id ? p : x; }); else parts().push(p);
+        state.partSel = {};
+        changed();
+        toast('부품 "' + name + '" 저장(단계 ' + p.stages.length + '개).');
+    }
+    function renamePart(id) { var p = partById(id); if (!p) return; var n = prompt('부품 이름', p.name); if (n && n.trim()) { p.name = n.trim(); changed(); } }
+    function deletePart(id) {
+        var p = partById(id); if (!p || !confirm('부품 "' + p.name + '"을(를) 지울까요?\n(이미 넣은 단계는 그대로 남습니다)')) return;
+        state.bundle.parts = parts().filter(function (x) { return x.id !== id; });
+        changed();
+    }
+    function openInsertPart(id) {
+        var w = wf(), p = partById(id);
+        if (!w) { toast('먼저 부품을 넣을 워크플로를 고르세요.', 'err'); return; }
+        if (!p) return;
+        state.insertPartId = id;
+        var s = stage(), start = p.stages.filter(function (x) { return x.id === p.startStageId; })[0];
+        var targets = [['', '(끝으로 둠)']].concat(w.stages.map(function (x) { return [x.id, x.name || '(이름 없음)']; }));
+        var html = '<p><b>🧩 ' + esc(p.name) + '</b> — 단계 ' + p.stages.length + '개: ' + esc(p.stages.map(function (x) { return x.name; }).join(' → ')) + '</p>'
+            + '<p class="muted">복사해서 넣습니다. 넣은 뒤엔 보통 단계처럼 고칠 수 있고, 부품 원본이 바뀌면 [다시 맞추기]로 맞출 수 있습니다.</p>';
+        html += s ? '<label class="row"><input type="checkbox" id="ipFrom" checked> 지금 고른 단계 <b>' + esc(s.name) + '</b> → 부품 시작 <b>' + esc(start ? start.name : '') + '</b> 화살표</label>'
+            : '<p class="muted">고른 단계가 없어 시작 화살표는 만들지 않습니다.</p>';
+        var ends = WFCore.partEnds(p);
+        if (ends.length) {
+            html += '<h4>부품 끝 단계에서 이어질 단계</h4>' + ends.map(function (e) {
+                return '<div class="row"><label style="min-width:8rem">' + esc(e.name) + ' →</label>' + sel(targets, '', '', 'ipEnd" data-origin="' + esc(e.id)) + '</div>';
+            }).join('');
+        }
+        $('partBody').innerHTML = html;
+        $('partModal').classList.add('open');
+    }
+    function doInsertPart() {
+        var w = wf(), s = stage(); if (!w || !state.insertPartId) return;
+        var links = {};
+        Array.prototype.slice.call(document.querySelectorAll('#partBody select.ipEnd')).forEach(function (el) { if (el.value) links[el.getAttribute('data-origin')] = el.value; });
+        var from = $('ipFrom');
+        var r = WFCore.insertPart(state.bundle, w.id, state.insertPartId, { fromStageId: from && from.checked && s ? s.id : '', endLinks: links });
+        state.bundle = r.bundle;
+        state.stageId = r.startStageId;
+        closeModal('partModal');
+        changed();
+        toast('부품을 넣었습니다(단계 ' + r.stageIds.length + '개).');
+    }
+    function resyncPart(instanceId) {
+        var w = wf(); if (!w) return;
+        if (!confirm('이 부품 묶음의 단계를 부품 원본에 맞춥니다.\n· 단계 내용(서식·할 일·기한·상태 제안)과 부품 안쪽 화살표는 원본대로 바뀝니다.\n· 바깥으로 이어진 화살표는 그대로 둡니다.\n· 원본에서 빠진 단계는 지워집니다.\n계속할까요?')) return;
+        state.bundle = WFCore.resyncPartInstance(state.bundle, w.id, instanceId);
+        changed();
+        toast('부품 원본에 맞췄습니다.');
+    }
+    function importPartsFile(input) {
+        readFile(input, function (parsed, name) {
+            if (!parsed || !Array.isArray(parsed.workflows)) throw new Error('워크플로 파일이 아닙니다(' + name + ').');
+            var other = WFCore.normalizeBundle(parsed);
+            if (!other.parts.length) throw new Error('이 파일에는 부품이 없습니다(' + name + ').');
+            state.pendingParts = other;
+            $('partBody').innerHTML = '<p>가져올 부품을 고르세요. 부품이 쓰는 서식·조건 부품도 함께 가져옵니다(같은 것은 다시 안 넣음).</p>'
+                + other.parts.map(function (p) { return '<label class="row"><input type="checkbox" class="ipImport" value="' + esc(p.id) + '" checked> 🧩 <b>' + esc(p.name) + '</b> <span class="muted">단계 ' + p.stages.length + ' · ' + esc(p.updatedAt) + '</span></label>'; }).join('');
+            state.insertPartId = '';
+            $('partModal').classList.add('open');
+        });
+    }
+    function partModalOk() {
+        if (state.insertPartId) { doInsertPart(); return; }
+        if (!state.pendingParts) { closeModal('partModal'); return; }
+        var ids = Array.prototype.slice.call(document.querySelectorAll('#partBody .ipImport:checked')).map(function (el) { return el.value; });
+        var r = WFCore.importParts(state.bundle, state.pendingParts, ids);
+        state.bundle = r.bundle; state.pendingParts = null;
+        closeModal('partModal');
+        changed();
+        toast('가져옴: 부품 ' + r.parts + ' · 서식 ' + r.forms + ' · 조건 부품 ' + r.conditions);
+    }
+    function renderPartsCard() {
+        $('partsBody').innerHTML = parts().map(function (p) {
+            return '<div class="lib-item">🧩 <b>' + esc(p.name) + '</b> <span class="muted">단계 ' + p.stages.length + ' · rev ' + p.rev + ' · ' + esc(p.updatedAt) + '</span> '
+                + '<button class="btn xs" onclick="UI.openInsertPart(' + q(p.id) + ')" title="지금 워크플로에 복사해 넣기">넣기</button> '
+                + '<button class="btn xs ghost" onclick="UI.renamePart(' + q(p.id) + ')">이름</button><button class="btn xs ghost" onclick="UI.deletePart(' + q(p.id) + ')">✕</button>'
+                + '<div class="muted" style="padding-left:1.2rem">' + esc(p.stages.map(function (s) { return s.name; }).join(' → ')) + '</div></div>';
+        }).join('') || '<div class="muted">워크플로 단계 목록에서 단계를 체크하고 [🧩 고른 단계를 부품으로], 또는 [🧩 전체를 부품으로]로 만듭니다. 다른 워크플로에 [넣기]로 복사해 씁니다.</div>';
     }
 
     /* ---------------- 그리기 ---------------- */
@@ -422,6 +653,8 @@ var UI = (function () {
         renderWorkflowEditor();
         renderStageEditor();
         renderFormLibrary();
+        renderLibCard();
+        renderPartsCard();
         renderFlow();
         renderProblems();
         renderTest();
@@ -432,6 +665,8 @@ var UI = (function () {
         $('dlClues').innerHTML = opt(CLUES);
         $('dlRoles').innerHTML = opt(roleNames());
         $('dlChecklist').innerHTML = opt(checklistTexts());
+        $('dlRolesAll').innerHTML = opt(['사건'].concat(roleNames()));
+        $('dlFieldNames').innerHTML = opt(fieldNames());
         var statuses = state.test ? state.test.db.template.statusOptions.map(function (s) { return s.value; })
             : DBCore.normalizeTemplate({}).statusOptions.map(function (s) { return s.value; });
         $('dlStatus').innerHTML = opt(statuses);
@@ -453,10 +688,22 @@ var UI = (function () {
             + '<div class="row"><span class="grow"></span><button class="btn sm" onclick="UI.copyWorkflow()">⧉ 복사</button> <button class="btn sm danger" onclick="UI.deleteWorkflow()">🗑 삭제</button></div>'
             + '<h3>단계 <button class="btn sm" onclick="UI.addStage()" title="새 단계를 만들고, 지금 고른 단계에서 화살표로 잇습니다">+ 단계</button></h3>'
             + '<div class="stage-list">' + w.stages.map(function (s) {
-                return '<button class="stage-item' + (s.id === state.stageId ? ' active' : '') + '" onclick="UI.selectStage(' + q(s.id) + ')">'
-                    + (s.id === w.startStageId ? '🚩 ' : '') + esc(s.name || '(이름 없음)')
-                    + ' <span class="muted">서식 ' + s.formIds.length + ' · 할 일 ' + s.checklist.length + ' · 화살표 ' + s.next.length + '</span></button>';
-            }).join('') + '</div>';
+                return '<div class="stage-line"><input type="checkbox" title="부품으로 만들 단계 고르기"' + (state.partSel[s.id] ? ' checked' : '') + ' onchange="UI.togglePartSel(' + q(s.id) + ', this.checked)">'
+                    + '<button class="stage-item' + (s.id === state.stageId ? ' active' : '') + '" onclick="UI.selectStage(' + q(s.id) + ')">'
+                    + (s.id === w.startStageId ? '🚩 ' : '') + (s.fromPart ? '🧩 ' : '') + esc(s.name || '(이름 없음)')
+                    + ' <span class="muted">서식 ' + s.formIds.length + ' · 할 일 ' + s.checklist.length + ' · 화살표 ' + s.next.length + '</span></button></div>';
+            }).join('') + '</div>'
+            + '<div class="row"><button class="btn sm" onclick="UI.savePart(false)">🧩 고른 단계를 부품으로 (' + Object.keys(state.partSel).filter(function (id) { return w.stages.some(function (s) { return s.id === id; }); }).length + ')</button>'
+            + ' <button class="btn sm" onclick="UI.savePart(true)">🧩 전체를 부품으로</button></div>';
+    }
+    function partLine(w, s) {
+        if (!s.fromPart) return '';
+        var inst = WFCore.partInstances(state.bundle, w.id).filter(function (x) { return x.instanceId === s.fromPart.instanceId; })[0];
+        if (!inst) return '';
+        return '<div class="part-line">🧩 부품 <b>' + esc(inst.partName) + '</b>에서 복사해 넣은 단계(묶음 ' + inst.stageIds.length + '개)'
+            + (inst.partMissing ? ' <span class="muted">— 부품이 지워짐</span>'
+               : inst.outdated ? ' <span class="warn-text">— 부품 원본이 바뀜</span> <button class="btn xs" onclick="UI.resyncPart(' + q(inst.instanceId) + ')">🔄 다시 맞추기</button>'
+               : ' <span class="muted">— 원본과 같음</span>') + '</div>';
     }
     function renderStageEditor() {
         var w = wf(), s = stage(), box = $('stageEditor');
@@ -466,6 +713,7 @@ var UI = (function () {
         var html = '<h3>단계: ' + esc(s.name || '(이름 없음)') + (s.id === w.startStageId ? ' <span class="pill">🚩 시작</span>' : ' <button class="btn sm" onclick="UI.setStart()">🚩 시작 단계로</button>')
             + ' <button class="btn sm ghost" onclick="UI.moveStage(-1)" title="목록에서 위로">▲</button><button class="btn sm ghost" onclick="UI.moveStage(1)" title="목록에서 아래로">▼</button>'
             + ' <button class="btn sm danger" onclick="UI.deleteStage()">🗑</button></h3>'
+            + partLine(w, s)
             + '<div class="row"><label>이름</label><input class="grow" value="' + esc(s.name) + '" onchange="UI.setStage(\'name\', this.value)"></div>'
             + '<div class="row"><label>메모</label><input class="grow" value="' + esc(s.memo) + '" placeholder="이 단계에서 할 일 설명" onchange="UI.setStage(\'memo\', this.value)"></div>'
             + '<div class="row top"><label>서식</label><div class="grow">'
@@ -518,13 +766,13 @@ var UI = (function () {
         var L = WFCore.layoutGraph(w), P = L.nodes;
         var rec = {};
         if (state.test && state.stageId) {
-            WFCore.nextOptions(w, state.stageId, testCase(), state.test.db.template).forEach(function (o) { if (o.recommended) rec[o.to] = true; });
+            WFCore.nextOptions(w, state.stageId, testCase(), state.test.db.template, condLib()).forEach(function (o) { if (o.recommended) rec[o.to] = true; });
         }
         var edges = '', labels = '', nodes = '';
         L.edges.forEach(function (e) {
             var hot = e.from === state.stageId && rec[e.to];
             edges += '<path d="' + e.d + '" class="edge' + (hot ? ' hot' : '') + (e.when ? ' cond' : '') + '" marker-end="url(#' + (hot ? 'arrHot' : 'arr') + ')"/>';
-            var text = e.label || (e.when ? WFCore.describeCondition(e.when) : '');
+            var text = e.label || (e.when ? describe(e.when) : '');
             if (text) labels += '<text x="' + e.lx + '" y="' + e.ly + '" class="elabel' + (hot ? ' hot' : '') + '">' + esc(text.length > 18 ? text.slice(0, 17) + '…' : text) + '</text>';
         });
         w.stages.forEach(function (s) {
@@ -556,7 +804,7 @@ var UI = (function () {
     function renderTest() {
         var box = $('testBody');
         if (!state.test) { box.innerHTML = '<div class="muted">사건 관리 노트에서 내보낸 JSON(예: samples/case-note-sample.json)을 불러오면, 그 사건 기준으로 추천과 서식 미리보기를 볼 수 있습니다.</div>'; return; }
-        var c = testCase(), t = state.test.db.template, ctx = WFCore.caseContext(c, t);
+        var c = testCase(), t = state.test.db.template, ctx = WFCore.caseContext(c, t, { lib: condLib() });
         var html = '<div class="row"><label>사건</label>' + sel(state.test.db.cases.map(function (x) { return [x.id, x.caseNumber + ' ' + x.title]; }), c.id, 'UI.selectTestCase(this.value)') + '</div>'
             + '<div class="muted">접수단서 <b>' + esc(ctx.clue || '(없음)') + '</b> · 죄명 <b>' + esc(ctx.charge || '(없음)') + '</b> · 관계인 '
             + esc(ctx.people.map(function (p) { return p.roleLabel + ' ' + (p.name || '(이름 없음)'); }).join(', ') || '(없음)') + '</div>';
@@ -565,7 +813,7 @@ var UI = (function () {
         }).join('');
         var w = wf(), s = stage();
         if (w && s) {
-            var opts = WFCore.nextOptions(w, s.id, c, t);
+            var opts = WFCore.nextOptions(w, s.id, c, t, condLib());
             html += '<h4>"' + esc(s.name) + '" 다음 단계</h4>' + (opts.map(function (o) {
                 return '<div class="rec-row"><a href="javascript:void 0" onclick="UI.selectStage(' + q(o.to) + ')">' + (o.recommended ? '⭐ ' : '· ') + esc(o.label || o.toName) + ' → ' + esc(o.toName) + '</a> <span class="muted">' + esc(o.condText) + '</span></div>';
             }).join('') || '<div class="muted">마지막 단계</div>');
@@ -607,7 +855,10 @@ var UI = (function () {
         addStage: addStage, selectStage: selectStage, setStage: setStage, setStart: setStart, moveStage: moveStage, deleteStage: deleteStage,
         addFormToStage: addFormToStage, removeFormFromStage: removeFormFromStage, addNext: addNext, setNext: setNext, removeNext: removeNext,
         deleteForm: deleteForm, showForm: showForm, addForm: addForm, copyForm: copyForm, setForm: setForm, livePreview: livePreview, insertVar: insertVar,
-        condMode: condMode, condAdd: condAdd, condItem: condItem, condRemove: condRemove, condClear: condClear,
+        condRootMode: condRootMode, condGroupMode: condGroupMode, condAdd: condAdd, condRemove: condRemove, condNeg: condNeg, condLeaf: condLeaf, condSaveAsPart: condSaveAsPart,
+        addLib: addLib, selectLib: selectLib, setLib: setLib, deleteLib: deleteLib,
+        togglePartSel: togglePartSel, savePart: savePart, renamePart: renamePart, deletePart: deletePart, openInsertPart: openInsertPart, partModalOk: partModalOk,
+        resyncPart: resyncPart, importPartsFile: importPartsFile,
         loadTest: loadTest, selectTestCase: selectTestCase
     };
 })();

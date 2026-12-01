@@ -3612,6 +3612,14 @@
  *   { type:'suspectIdentified', roles:['피의자','피고소인'], value:true|false }  이름이 비었거나 '불상'이면 특정 안 됨
  *   { type:'checklistDone', text:'…', value:true|false }          사건 체크리스트 항목(문구 같음) 완료 여부
  *   분류는 id 가 아니라 **이름**으로 가리킨다(사용자 분류 id 는 노트마다 다름).
+ *   (2026-12-01 확장, ADR-0004) 비교 방법 op: eq ne includes startsWith empty notEmpty gte lte numEq in(쉼표로 여러 값)
+ *   { type:'status', op, value }                      사건 상태
+ *   { type:'text', field:'crimeFact'|'reference'|'title'|'charge'|'remarks', op, value }   사건 글자 칸
+ *   { type:'field', role:'사건'|분류 이름, field:'피해금액합계', op, value }   사건공통/관계인 필드(분류면 한 명이라도)
+ *   { type:'daysSince', field:'createdAt'|'updatedAt'|'사건.<필드>', op:'gte'|'lte', value:N }   날짜로부터 N일
+ *   { type:'stageInserted', stageId, value:true|false }  그 단계 항목을 사건에 넣었는지(case-note 출처 표시 wf)
+ *   { type:'ref', id }                                 조건 부품(묶음의 conditions) 부르기
+ * 묶음에 conditions:[{ id, name, memo, cond }](조건 부품, 연결), parts:[{ id, name, memo, updatedAt, startStageId, stages }](단계 부품, 복사)
  */
 var WFCore = (function () {
     'use strict';
@@ -3638,13 +3646,61 @@ var WFCore = (function () {
 
     /* ---------------- 조건 ---------------- */
 
+    /** 비교 방법(Q3). 숫자 비교는 "285만원", "1,200,000", "1억 2천만" 도 숫자로 바꿔서 */
+    var OPS = { eq: '같음', ne: '다름', includes: '포함', startsWith: '로 시작', empty: '비었음', notEmpty: '안 비었음', gte: '이상', lte: '이하', numEq: '숫자 같음', 'in': '중 하나' };
+    var COMPARE_OPS = ['eq', 'ne', 'includes', 'startsWith', 'empty', 'notEmpty', 'gte', 'lte', 'numEq', 'in'];
+    var TEXT_FIELDS = { title: '제목', charge: '죄명', crimeFact: '범죄사실', reference: '참고사항', remarks: '메모' };
+    var DATE_FIELDS = { createdAt: '사건 생성일', updatedAt: '마지막 수정일' };
     var LEAF_TYPES = {
-        clue: { ops: ['eq', 'ne'] },
-        charge: { ops: ['includes', 'eq'] },
-        roleCount: { ops: ['gte', 'eq', 'lte'] },
+        clue: { ops: COMPARE_OPS, def: 'eq' },
+        charge: { ops: COMPARE_OPS, def: 'includes' },
+        status: { ops: COMPARE_OPS, def: 'eq' },
+        text: { ops: COMPARE_OPS, def: 'includes' },
+        field: { ops: COMPARE_OPS, def: 'eq' },
+        roleCount: { ops: ['gte', 'eq', 'lte'], def: 'gte' },
         suspectIdentified: { ops: [] },
-        checklistDone: { ops: [] }
+        checklistDone: { ops: [] },
+        daysSince: { ops: ['gte', 'lte'], def: 'gte' },
+        stageInserted: { ops: [] },
+        ref: { ops: [] }
     };
+    var NO_VALUE_OPS = ['empty', 'notEmpty'];
+
+    /** "285만원" → 2850000, "1억 2천만" → 120000000, "1,200,000" → 1200000. 숫자가 없으면 null */
+    function parseNumber(s) {
+        var t = str(s).replace(/[,\s]/g, '');
+        if (!/\d/.test(t)) return null;
+        var small = { '천': 1e3, '백': 1e2, '십': 10 }, bigU = { '억': 1e8, '만': 1e4 };
+        var re = /(\d+(?:\.\d+)?)|([억만천백십])/g, m, total = 0, section = 0, cur = null;
+        while ((m = re.exec(t))) {
+            if (m[1] !== undefined) { if (cur !== null) section += cur; cur = parseFloat(m[1]); }
+            else if (small[m[2]]) { section += (cur === null ? 1 : cur) * small[m[2]]; cur = null; }
+            else { section += cur === null ? 0 : cur; total += (section || 1) * bigU[m[2]]; section = 0; cur = null; }
+        }
+        return total + section + (cur === null ? 0 : cur);
+    }
+    function parseDate(s) {
+        var m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(str(s));
+        return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+    }
+    function splitList(v) { return str(v).split(/[,|]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+    function compare(actual, op, value) {
+        var a = str(actual).trim(), v = str(value).trim();
+        switch (op) {
+            case 'empty': return !a;
+            case 'notEmpty': return !!a;
+            case 'ne': return a !== v;
+            case 'includes': return a.indexOf(v) !== -1;
+            case 'startsWith': return a.indexOf(v) === 0;
+            case 'in': return splitList(v).indexOf(a) !== -1;
+            case 'gte': case 'lte': case 'numEq': {
+                var x = parseNumber(a), y = parseNumber(v);
+                if (x === null || y === null) return false;
+                return op === 'gte' ? x >= y : op === 'lte' ? x <= y : x === y;
+            }
+        }
+        return a === v;
+    }
 
     /** 조건 정규화. 알 수 없는/빈 조건은 null(= 항상 참). 빈 all/any 도 null */
     function normalizeCondition(c) {
@@ -3662,7 +3718,7 @@ var WFCore = (function () {
         var def = LEAF_TYPES[c.type];
         if (!def) return null;
         var x = { type: c.type };
-        if (def.ops.length) x.op = def.ops.indexOf(c.op) !== -1 ? c.op : def.ops[0];
+        if (def.ops.length) x.op = def.ops.indexOf(c.op) !== -1 ? c.op : def.def;
         if (c.type === 'roleCount') {
             x.role = str(c.role).trim();
             var n = parseInt(c.value, 10);
@@ -3676,47 +3732,86 @@ var WFCore = (function () {
             x.text = str(c.text).trim();
             x.value = c.value !== false;
             if (!x.text) return null;
+        } else if (c.type === 'daysSince') {
+            x.field = str(c.field).trim() || 'createdAt';
+            if (!DATE_FIELDS[x.field] && !/^사건\../.test(x.field)) x.field = 'createdAt';
+            var d = parseInt(c.value, 10);
+            x.value = isNaN(d) || d < 0 ? 0 : d;
+        } else if (c.type === 'stageInserted') {
+            x.stageId = str(c.stageId).trim();
+            x.value = c.value !== false;
+            if (!x.stageId) return null;
+        } else if (c.type === 'ref') {
+            x.id = str(c.id).trim();
+            if (!x.id) return null;
         } else {
+            // 비교형: clue·charge·status·text(사건 글자 칸)·field(사건공통/관계인 필드)
+            if (c.type === 'text') x.field = TEXT_FIELDS[c.field] ? c.field : 'crimeFact';
+            if (c.type === 'field') {
+                x.role = str(c.role).trim() || '사건';
+                x.field = str(c.field).trim();
+                if (!x.field) return null;
+            }
             x.value = str(c.value).trim();
-            if (!x.value) return null;
+            if (!x.value && NO_VALUE_OPS.indexOf(x.op) === -1) return null;
         }
         return x;
     }
 
-    /** 사건 → 조건 판단용 값. caseObj/template 는 case-note 정식 모양(DBCore 정규화 결과) */
-    function caseContext(caseObj, template) {
+    /** 사건 → 조건 판단용 값. caseObj/template 는 case-note 정식 모양(DBCore 정규화 결과). opts.today = 'YYYY-MM-DD'(없으면 오늘) */
+    function caseContext(caseObj, template, opts) {
         var D = core();
         var c = isObj(caseObj) ? caseObj : {};
         var people = arr(c.people).filter(isObj).map(function (p) {
             var info = D.roleInfo(template, p.role);
             var fields = D.effectivePersonFields(p, template);
             var get = function (name) { var f = fields.filter(function (x) { return x.name === name && x.value.trim(); })[0]; return f ? f.value.trim() : ''; };
-            return { role: p.role, roleLabel: info ? info.label : '', name: get('이름'), fields: fields };
+            return { role: p.role, roleLabel: info ? info.label : '', name: get('이름'), fields: fields, get: get };
         });
         var casePerson = people.filter(function (p) { return p.role === 'case'; })[0];
-        var clue = '';
-        if (casePerson) { var cf = casePerson.fields.filter(function (f) { return f.name === '접수단서' && f.value.trim(); })[0]; clue = cf ? cf.value.trim() : ''; }
+        var inserted = {};
+        [arr(c.checklist), arr(c.schedules), arr(c.forms)].forEach(function (list) {
+            list.forEach(function (it) { if (isObj(it) && isObj(it.wf) && it.wf.stageId) inserted[it.wf.stageId] = true; });
+        });
+        var today = (opts && parseDate(opts.today)) || (function () { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); })();
         return {
-            clue: clue,
+            clue: casePerson ? casePerson.get('접수단서') : '',
             charge: str(c.charge).trim(),
             status: str(c.status),
+            texts: { title: str(c.title), charge: str(c.charge), crimeFact: str(c.crimeFact), reference: str(c.reference), remarks: str(c.remarks) },
+            caseField: function (name) { return casePerson ? casePerson.get(name) : ''; },
+            createdAt: str(c.createdAt), updatedAt: str(c.updatedAt),
             people: people.filter(function (p) { return p.role !== 'case'; }),
-            checklist: arr(c.checklist).filter(isObj).map(function (it) { return { text: str(it.text).trim(), done: !!it.done }; })
+            checklist: arr(c.checklist).filter(isObj).map(function (it) { return { text: str(it.text).trim(), done: !!it.done }; }),
+            inserted: inserted,
+            today: today,
+            lib: (opts && opts.lib) || []
         };
     }
 
-    /** 조건 평가. null = 참. ctx = caseContext 결과 */
-    function evalCondition(cond, ctx) {
+    function libFind(lib, id) { return arr(lib).filter(function (x) { return isObj(x) && x.id === id; })[0] || null; }
+
+    /** 조건 평가. null = 참. ctx = caseContext 결과. lib = 조건 부품 목록(묶음의 conditions; 없으면 ctx.lib) */
+    function evalCondition(cond, ctx, lib) {
         var c = normalizeCondition(cond);
-        return c === null ? true : evalNorm(c, ctx);
+        return c === null ? true : evalNorm(c, ctx, lib || ctx.lib || [], 0);
     }
-    function evalNorm(c, ctx) {
-        if (c.all) return c.all.every(function (x) { return evalNorm(x, ctx); });
-        if (c.any) return c.any.some(function (x) { return evalNorm(x, ctx); });
-        if (c.not) return !evalNorm(c.not, ctx);
+    function evalNorm(c, ctx, lib, depth) {
+        if (depth > 20) return false;   // 조건 부품이 서로를 부르는 순환 방지
+        if (c.all) return c.all.every(function (x) { return evalNorm(x, ctx, lib, depth); });
+        if (c.any) return c.any.some(function (x) { return evalNorm(x, ctx, lib, depth); });
+        if (c.not) return !evalNorm(c.not, ctx, lib, depth);
         switch (c.type) {
-            case 'clue': return c.op === 'ne' ? ctx.clue !== c.value : ctx.clue === c.value;
-            case 'charge': return c.op === 'eq' ? ctx.charge === c.value : ctx.charge.indexOf(c.value) !== -1;
+            case 'clue': return compare(ctx.clue, c.op, c.value);
+            case 'charge': return compare(ctx.charge, c.op, c.value);
+            case 'status': return compare(ctx.status, c.op, c.value);
+            case 'text': return compare(ctx.texts[c.field], c.op, c.value);
+            case 'field': {
+                if (c.role === '사건') return compare(ctx.caseField(c.field), c.op, c.value);
+                var ps = ctx.people.filter(function (p) { return p.roleLabel === c.role; });
+                if (!ps.length) return compare('', c.op, c.value);
+                return ps.some(function (p) { return compare(p.get(c.field), c.op, c.value); });   // 그 분류 중 한 사람이라도
+            }
             case 'roleCount': {
                 var n = ctx.people.filter(function (p) { return p.roleLabel === c.role; }).length;
                 return c.op === 'eq' ? n === c.value : c.op === 'lte' ? n <= c.value : n >= c.value;
@@ -3730,29 +3825,77 @@ var WFCore = (function () {
                 var it = ctx.checklist.filter(function (x) { return x.text === c.text; })[0];
                 return (!!it && it.done) === c.value;
             }
+            case 'daysSince': {
+                var src = c.field === 'createdAt' ? ctx.createdAt : c.field === 'updatedAt' ? ctx.updatedAt : ctx.caseField(c.field.slice(3));
+                var d = parseDate(src);
+                if (!d) return false;
+                var days = Math.floor((ctx.today - d) / 86400000);
+                return c.op === 'lte' ? days <= c.value : days >= c.value;
+            }
+            case 'stageInserted': return !!ctx.inserted[c.stageId] === c.value;
+            case 'ref': {
+                var p = libFind(lib, c.id);
+                var inner = p ? normalizeCondition(p.cond) : null;
+                if (!p) return false;
+                return inner === null ? true : evalNorm(inner, ctx, lib, depth + 1);
+            }
         }
         return false;
     }
 
-    /** 조건 → 사람이 읽는 문장 (화면 표시용) */
-    function describeCondition(cond) {
+    /** 조건 → 사람이 읽는 문장 (화면 표시용). lib = 조건 부품 목록(이름 표시), stageName(id) = 단계 이름 찾기 */
+    function describeCondition(cond, lib, stageName) {
         var c = normalizeCondition(cond);
-        return c === null ? '조건 없음' : describeNorm(c);
+        return c === null ? '조건 없음' : describeNorm(c, lib || [], stageName);
     }
-    function describeNorm(c) {
-        if (c.all) return c.all.map(wrap).join(' 그리고 ');
-        if (c.any) return c.any.map(wrap).join(' 또는 ');
-        if (c.not) return '아님(' + describeNorm(c.not) + ')';
+    function describeNorm(c, lib, stageName) {
+        var w = function (x) { return (x.all || x.any) ? '(' + describeNorm(x, lib, stageName) + ')' : describeNorm(x, lib, stageName); };
+        if (c.all) return c.all.map(w).join(' 그리고 ');
+        if (c.any) return c.any.map(w).join(' 또는 ');
+        if (c.not) return '아님(' + describeNorm(c.not, lib, stageName) + ')';
+        var cmp = function (subject) {
+            if (NO_VALUE_OPS.indexOf(c.op) !== -1) return subject + ' ' + OPS[c.op];
+            if (c.op === 'eq') return subject + ' = ' + c.value;
+            if (c.op === 'ne') return subject + ' ≠ ' + c.value;
+            if (c.op === 'in') return subject + ' ∈ {' + splitList(c.value).join(', ') + '}';
+            return subject + ' ' + c.value + ' ' + OPS[c.op];
+        };
         switch (c.type) {
-            case 'clue': return '접수단서가 ' + c.value + (c.op === 'ne' ? '이(가) 아님' : '');
-            case 'charge': return '죄명이 ' + c.value + (c.op === 'eq' ? '' : ' 포함');
+            case 'clue': return c.op === 'eq' ? '접수단서가 ' + c.value : c.op === 'ne' ? '접수단서가 ' + c.value + '이(가) 아님' : cmp('접수단서');
+            case 'charge': return c.op === 'includes' ? '죄명이 ' + c.value + ' 포함' : c.op === 'eq' ? '죄명이 ' + c.value : cmp('죄명');
+            case 'status': return cmp('상태');
+            case 'text': return cmp(TEXT_FIELDS[c.field]);
+            case 'field': return cmp(c.role + '.' + c.field + (c.role === '사건' ? '' : '(한 명이라도)'));
             case 'roleCount': return c.role + ' ' + c.value + '명' + (c.op === 'eq' ? '' : c.op === 'lte' ? ' 이하' : ' 이상');
             case 'suspectIdentified': return c.roles.join('·') + (c.value ? ' 특정됨' : ' 특정 안 됨');
             case 'checklistDone': return '할 일 "' + c.text + '" ' + (c.value ? '완료' : '미완료');
+            case 'daysSince': return (DATE_FIELDS[c.field] || c.field) + '로부터 ' + c.value + '일 ' + (c.op === 'lte' ? '이내' : '이상 지남');
+            case 'stageInserted': return '단계 "' + ((stageName && stageName(c.stageId)) || c.stageId) + '" 항목을 ' + (c.value ? '넣었음' : '안 넣었음');
+            case 'ref': { var p = libFind(lib, c.id); return '「' + (p ? p.name : '없는 조건 부품') + '」'; }
         }
         return '';
     }
-    function wrap(c) { return (c.all || c.any) ? '(' + describeNorm(c) + ')' : describeNorm(c); }
+
+    /** 조건 안의 단계 참조(stageInserted)를 map 으로 바꾼 새 조건(부품 복사용). map 에 없는 id 는 그대로 */
+    function mapCondStages(c, map) {
+        if (!isObj(c)) return c;
+        if (Array.isArray(c.all)) return { all: c.all.map(function (x) { return mapCondStages(x, map); }) };
+        if (Array.isArray(c.any)) return { any: c.any.map(function (x) { return mapCondStages(x, map); }) };
+        if (c.not !== undefined) return { not: mapCondStages(c.not, map) };
+        var x = Object.assign({}, c);
+        if (x.type === 'stageInserted' && map[x.stageId]) x.stageId = map[x.stageId];
+        return x;
+    }
+    /** 조건이 부르는 조건 부품 id 목록 */
+    function condRefs(c, out) {
+        out = out || [];
+        if (!isObj(c)) return out;
+        if (Array.isArray(c.all)) c.all.forEach(function (x) { condRefs(x, out); });
+        else if (Array.isArray(c.any)) c.any.forEach(function (x) { condRefs(x, out); });
+        else if (c.not !== undefined) condRefs(c.not, out);
+        else if (c.type === 'ref' && c.id && out.indexOf(c.id) === -1) out.push(c.id);
+        return out;
+    }
 
     /* ---------------- 묶음 정규화·검증 ---------------- */
 
@@ -3810,6 +3953,29 @@ var WFCore = (function () {
         b.workflows = arr(b.workflows).map(normalizeWorkflow);
         var seenW = {};
         b.workflows.forEach(function (w) { if (seenW[w.id]) w.id = uid('wf'); seenW[w.id] = true; });
+        // 조건 부품(연결 방식 — { type:'ref', id } 로 부름, 한 번 고치면 쓰는 곳 전부 반영)
+        var seenC = {};
+        b.conditions = arr(b.conditions).filter(isObj).map(function (x) {
+            var o = Object.assign({}, x);
+            o.id = str(o.id) || uid('cond');
+            if (seenC[o.id]) o.id = uid('cond');
+            seenC[o.id] = true;
+            o.name = str(o.name) || '이름 없는 조건';
+            o.memo = str(o.memo);
+            o.cond = normalizeCondition(o.cond);
+            return o;
+        });
+        // 단계 부품(복사 방식 — 넣으면 보통 단계가 되고 fromPart 표시만 남음)
+        var seenP = {};
+        b.parts = arr(b.parts).filter(isObj).map(function (x) {
+            var o = normalizeWorkflow(x);   // rev = 부품 수정 번호(덮어쓰면 +1, 넣은 곳은 partRev 와 비교)
+            delete o.appliesWhen;
+            if (!x.id || seenP[o.id]) o.id = uid('part');
+            seenP[o.id] = true;
+            o.name = str(x.name) || '이름 없는 부품';
+            o.updatedAt = str(x.updatedAt);
+            return o;
+        });
         return b;
     }
 
@@ -3838,6 +4004,32 @@ var WFCore = (function () {
                 if (st) st.next.forEach(function (n) { stack.push(n.to); });
             }
             w.stages.forEach(function (s) { if (!reach[s.id]) add('warn', s.id, '단계 "' + s.name + '": 시작 단계에서 이어지는 화살표가 없습니다.'); });
+            var condIds = b.conditions.map(function (x) { return x.id; });
+            var checkRefs = function (cond, stageId, where) {
+                condRefs(cond).forEach(function (id) { if (condIds.indexOf(id) === -1) add('error', stageId, where + ': 없는 조건 부품을 부릅니다(' + id + ').'); });
+            };
+            checkRefs(w.appliesWhen, '', '추천할 사건 조건');
+            w.stages.forEach(function (s) { s.next.forEach(function (n) { checkRefs(n.when, s.id, '단계 "' + s.name + '" 화살표 조건'); }); });
+        });
+        // 조건 부품: 없는 부품 부름, 서로 부르는 순환
+        var condById = {};
+        b.conditions.forEach(function (x) { condById[x.id] = x; });
+        b.conditions.forEach(function (x) {
+            condRefs(x.cond).forEach(function (id) { if (!condById[id]) out.push({ level: 'error', workflowId: '', stageId: '', msg: '[조건 부품 ' + x.name + '] 없는 조건 부품을 부릅니다(' + id + ').' }); });
+            var seen = {}, stack = condRefs(x.cond).slice(), loop = false;
+            while (stack.length && !loop) {
+                var id = stack.pop();
+                if (id === x.id) loop = true;
+                if (seen[id] || !condById[id]) continue;
+                seen[id] = true;
+                stack = stack.concat(condRefs(condById[id].cond));
+            }
+            if (loop) out.push({ level: 'error', workflowId: '', stageId: '', msg: '[조건 부품 ' + x.name + '] 자기 자신을 (돌고 돌아) 부릅니다.' });
+        });
+        b.parts.forEach(function (pt) {
+            pt.stages.forEach(function (s) {
+                s.formIds.forEach(function (fid) { if (formIds.indexOf(fid) === -1) out.push({ level: 'warn', workflowId: '', stageId: '', msg: '[단계 부품 ' + pt.name + '] 단계 "' + s.name + '": 없는 서식을 가리킵니다(' + fid + ').' }); });
+            });
         });
         return out;
     }
@@ -3847,7 +4039,7 @@ var WFCore = (function () {
     /** 사건에 맞는 워크플로 후보. [{ id, name, matched, general }] — 조건에 맞는 것(matched) → 조건 없는 것(general) → 나머지 순 */
     function recommendWorkflows(bundle, caseObj, template) {
         var b = normalizeBundle(bundle);
-        var ctx = caseContext(caseObj, template);
+        var ctx = caseContext(caseObj, template, { lib: b.conditions });
         var list = b.workflows.map(function (w, i) {
             var general = w.appliesWhen === null;
             return { id: w.id, name: w.name, general: general, matched: !general && evalCondition(w.appliesWhen, ctx), order: i };
@@ -3858,17 +4050,20 @@ var WFCore = (function () {
     }
 
     /** 단계의 다음 화살표들 + 추천 여부. [{ to, toName, label, when, condText, recommended }] — 조건 없는 화살표는 recommended=false */
-    function nextOptions(workflow, stageId, caseObj, template) {
+    /** lib = 묶음의 조건 부품 목록(conditions) — 화살표 조건이 조건 부품을 부를 때 필요 */
+    function nextOptions(workflow, stageId, caseObj, template, lib) {
         var w = normalizeWorkflow(workflow);
         var st = w.stages.filter(function (s) { return s.id === stageId; })[0];
         if (!st) return [];
-        var ctx = caseContext(caseObj, template);
+        var ctx = caseContext(caseObj, template, { lib: lib });
+        var nameOf = stageNamer(w);
         return st.next.map(function (n) {
             var target = w.stages.filter(function (s) { return s.id === n.to; })[0];
             return { to: n.to, toName: target ? target.name : '(없는 단계)', label: n.label, when: n.when,
-                     condText: describeCondition(n.when), recommended: n.when !== null && evalCondition(n.when, ctx) };
+                     condText: describeCondition(n.when, lib, nameOf), recommended: n.when !== null && evalCondition(n.when, ctx) };
         });
     }
+    function stageNamer(w) { return function (id) { var s = arr(w && w.stages).filter(function (x) { return x.id === id; })[0]; return s ? s.name : ''; }; }
 
     /** 서식 미리보기(즉석 치환, 저장 안 함) — case-note 와 같은 규칙(DBCore.resolveTemplateText) */
     function previewForm(form, caseObj, template) {
@@ -3941,6 +4136,190 @@ var WFCore = (function () {
     }
 
     function emptyBundle() { return normalizeBundle({}); }
+
+    /* ---------------- 단계 부품 (복사 방식, ADR-0004) ----------------
+     * 부품 = { id, name, memo, updatedAt, startStageId, stages:[보통 단계] } (묶음의 parts).
+     * 넣으면 새 id 의 보통 단계가 되고 단계마다 fromPart = { partId, partName, instanceId, originStageId, partRev } 표시.
+     * 부품 원본이 바뀌면(rev 다름 — 같은 이름으로 다시 저장하면 +1) [다시 맞추기](resyncPartInstance)로 그 묶음 안 단계를 원본에 맞춤. */
+
+    /** 워크플로의 고른 단계들 → 부품. 화살표는 고른 단계끼리만 남김. 시작 = 워크플로 시작(고른 경우) → 안쪽에서 들어오는 화살표 없는 단계 → 첫 단계 */
+    function makePart(workflow, stageIds, opts) {
+        var w = normalizeWorkflow(workflow);
+        var ids = arr(stageIds);
+        var stages = w.stages.filter(function (s) { return ids.indexOf(s.id) !== -1; }).map(function (s) {
+            var x = clone(s);
+            delete x.fromPart;
+            x.next = x.next.filter(function (n) { return ids.indexOf(n.to) !== -1; });
+            return x;
+        });
+        var start = ids.indexOf(w.startStageId) !== -1 ? w.startStageId : '';
+        if (!start) {
+            var incoming = {};
+            stages.forEach(function (s) { s.next.forEach(function (n) { incoming[n.to] = true; }); });
+            var first = stages.filter(function (s) { return !incoming[s.id]; })[0] || stages[0];
+            start = first ? first.id : '';
+        }
+        return { id: (opts && opts.id) || uid('part'), name: str(opts && opts.name) || '이름 없는 부품', memo: str(opts && opts.memo),
+                 rev: Math.max(1, parseInt(opts && opts.rev, 10) || 1), updatedAt: (opts && opts.now) || formatNow(), startStageId: start, stages: stages };
+    }
+
+    /** 부품의 끝 단계(나가는 화살표 없음) */
+    function partEnds(part) { return arr(part && part.stages).filter(function (s) { return !arr(s.next).length; }); }
+
+    function copyPartStages(part, instanceId) {
+        var map = {};
+        part.stages.forEach(function (s) { map[s.id] = uid('stage'); });
+        var stages = part.stages.map(function (s) {
+            var x = clone(s);
+            x.id = map[s.id];
+            x.next = x.next.map(function (n) { return Object.assign({}, n, { to: map[n.to] || n.to, when: mapCondStages(n.when, map) }); });
+            x.fromPart = { partId: part.id, partName: part.name, instanceId: instanceId, originStageId: s.id, partRev: part.rev };
+            return x;
+        });
+        return { stages: stages, map: map };
+    }
+
+    /** 부품 넣기(Q6). opts.fromStageId: 그 단계 → 부품 시작 화살표, opts.endLinks: { 부품 끝 단계 id: 이어질 단계 id }.
+     *  { bundle(새 묶음), stageIds(넣은 단계), startStageId } */
+    function insertPart(bundle, wfId, partId, opts) {
+        var b = normalizeBundle(bundle);
+        var w = b.workflows.filter(function (x) { return x.id === wfId; })[0];
+        var part = b.parts.filter(function (x) { return x.id === partId; })[0];
+        if (!w || !part) throw new Error('워크플로나 부품이 없습니다.');
+        var cp = copyPartStages(part, uid('pi'));
+        w.stages = w.stages.concat(cp.stages);
+        var start = cp.map[part.startStageId] || (cp.stages[0] ? cp.stages[0].id : '');
+        var from = opts && opts.fromStageId ? w.stages.filter(function (s) { return s.id === opts.fromStageId; })[0] : null;
+        if (from && start) from.next.push({ to: start, label: '', when: null });
+        var links = (opts && opts.endLinks) || {};
+        Object.keys(links).forEach(function (origin) {
+            var s = w.stages.filter(function (x) { return x.id === cp.map[origin]; })[0];
+            if (s && links[origin] && w.stages.some(function (x) { return x.id === links[origin]; })) s.next.push({ to: links[origin], label: '', when: null });
+        });
+        if (!w.startStageId) w.startStageId = start;
+        return { bundle: b, stageIds: cp.stages.map(function (s) { return s.id; }), startStageId: start };
+    }
+
+    /** 워크플로 안의 부품 묶음들 [{ instanceId, partId, partName, stageIds, partMissing, outdated }] */
+    function partInstances(bundle, wfId) {
+        var b = normalizeBundle(bundle);
+        var w = b.workflows.filter(function (x) { return x.id === wfId; })[0];
+        var res = {}, order = [];
+        arr(w && w.stages).forEach(function (s) {
+            var fp = isObj(s.fromPart) ? s.fromPart : null;
+            if (!fp || !fp.instanceId) return;
+            if (!res[fp.instanceId]) {
+                var part = b.parts.filter(function (x) { return x.id === fp.partId; })[0];
+                res[fp.instanceId] = { instanceId: fp.instanceId, partId: fp.partId, partName: part ? part.name : str(fp.partName), stageIds: [],
+                                       partMissing: !part, outdated: !!part && part.rev !== fp.partRev };
+                order.push(fp.instanceId);
+            }
+            res[fp.instanceId].stageIds.push(s.id);
+        });
+        return order.map(function (k) { return res[k]; });
+    }
+
+    /** 다시 맞추기: 그 묶음의 단계 내용·안쪽 화살표를 부품 원본대로. 바깥으로 나가는 화살표·바깥에서 오는 화살표는 유지.
+     *  부품에 새로 생긴 단계는 추가, 부품에서 빠진 단계는 삭제(그 단계로 오는 화살표도). 새 묶음을 돌려줌 */
+    function resyncPartInstance(bundle, wfId, instanceId) {
+        var b = normalizeBundle(bundle);
+        var w = b.workflows.filter(function (x) { return x.id === wfId; })[0];
+        if (!w) return b;
+        var mine = w.stages.filter(function (s) { return isObj(s.fromPart) && s.fromPart.instanceId === instanceId; });
+        if (!mine.length) return b;
+        var part = b.parts.filter(function (x) { return x.id === mine[0].fromPart.partId; })[0];
+        if (!part) return b;
+        var map = {};   // 부품 단계 id → 워크플로 단계 id
+        mine.forEach(function (s) { map[s.fromPart.originStageId] = s.id; });
+        part.stages.forEach(function (ps) { if (!map[ps.id]) map[ps.id] = uid('stage'); });
+        var mineIds = mine.map(function (s) { return s.id; });
+        var keep = part.stages.map(function (ps) { return map[ps.id]; });
+        var removed = mineIds.filter(function (id) { return keep.indexOf(id) === -1; });
+        var fresh = part.stages.map(function (ps) {
+            var old = w.stages.filter(function (s) { return s.id === map[ps.id]; })[0];
+            var x = clone(ps);
+            x.id = map[ps.id];
+            var inner = x.next.map(function (n) { return Object.assign({}, n, { to: map[n.to] || n.to, when: mapCondStages(n.when, map) }); });
+            var outer = old ? old.next.filter(function (n) { return mineIds.indexOf(n.to) === -1; }) : [];
+            x.next = inner.concat(outer);
+            x.fromPart = { partId: part.id, partName: part.name, instanceId: instanceId, originStageId: ps.id, partRev: part.rev };
+            return x;
+        });
+        var firstIdx = w.stages.indexOf(mine[0]);
+        var rest = w.stages.filter(function (s) { return mineIds.indexOf(s.id) === -1; });
+        rest.forEach(function (s) { s.next = s.next.filter(function (n) { return removed.indexOf(n.to) === -1; }); });
+        rest.splice(Math.min(firstIdx, rest.length), 0, fresh[0]);
+        w.stages = rest.slice(0, Math.min(firstIdx, rest.length) + 1).concat(fresh.slice(1), rest.slice(Math.min(firstIdx, rest.length) + 1));
+        if (removed.indexOf(w.startStageId) !== -1) w.startStageId = w.stages[0] ? w.stages[0].id : '';
+        return b;
+    }
+
+    /** 다른 워크플로 파일에서 부품 가져오기: 부품 + 그 부품이 쓰는 서식·조건 부품. 같은 id 인데 내용이 다르면 새 id 로.
+     *  { bundle, parts, forms, conditions } (가져온 수) */
+    function importParts(bundle, other, partIds) {
+        var b = normalizeBundle(bundle), o = normalizeBundle(other);
+        var res = { parts: 0, forms: 0, conditions: 0 };
+        var formMap = {}, condMap = {};
+        var same = function (x, y) { return JSON.stringify(x) === JSON.stringify(y); };
+        var bringForm = function (id) {
+            if (formMap[id] !== undefined) return formMap[id];
+            var f = o.forms.filter(function (x) { return x.id === id; })[0];
+            if (!f) return (formMap[id] = id);
+            var mine = b.forms.filter(function (x) { return x.id === id; })[0]
+                || b.forms.filter(function (x) { return x.title === f.title && x.content === f.content; })[0];
+            if (mine && mine.title === f.title && mine.content === f.content) return (formMap[id] = mine.id);
+            var nf = clone(f);
+            if (b.forms.some(function (x) { return x.id === nf.id; })) nf.id = uid('wform');
+            b.forms.push(nf); res.forms++;
+            return (formMap[id] = nf.id);
+        };
+        var remapRefs = function (c) {
+            if (!isObj(c)) return c;
+            if (Array.isArray(c.all)) return { all: c.all.map(remapRefs) };
+            if (Array.isArray(c.any)) return { any: c.any.map(remapRefs) };
+            if (c.not !== undefined) return { not: remapRefs(c.not) };
+            if (c.type === 'ref') return Object.assign({}, c, { id: bringCond(c.id) });
+            return c;
+        };
+        var bringCond = function (id) {
+            if (condMap[id] !== undefined) return condMap[id];
+            var x = o.conditions.filter(function (y) { return y.id === id; })[0];
+            if (!x) return (condMap[id] = id);
+            condMap[id] = id;   // 순환 대비 임시
+            var nc = clone(x);
+            nc.cond = remapRefs(nc.cond);
+            var mine = b.conditions.filter(function (y) { return y.id === id; })[0];
+            if (mine && same(mine.cond, nc.cond)) return (condMap[id] = mine.id);
+            if (mine) nc.id = uid('cond');
+            b.conditions.push(nc); res.conditions++;
+            return (condMap[id] = nc.id);
+        };
+        o.parts.filter(function (pt) { return arr(partIds).indexOf(pt.id) !== -1; }).forEach(function (pt) {
+            var np = clone(pt);
+            np.stages.forEach(function (s) {
+                s.formIds = s.formIds.map(bringForm);
+                s.next.forEach(function (n) { n.when = remapRefs(n.when); });
+            });
+            var mine = b.parts.filter(function (x) { return x.id === np.id; })[0];
+            if (mine && mine.rev === np.rev && same(mine.stages, np.stages)) return;
+            if (mine) { np.id = uid('part'); np.name = np.name + ' (가져옴)'; }
+            b.parts.push(np); res.parts++;
+        });
+        res.bundle = b;
+        return res;
+    }
+
+    /** 조건 부품을 쓰는 곳 [문장] (삭제 확인용) */
+    function conditionUsers(bundle, condId) {
+        var b = normalizeBundle(bundle), out = [];
+        b.workflows.forEach(function (w) {
+            if (condRefs(w.appliesWhen).indexOf(condId) !== -1) out.push(w.name + ' › 추천할 사건');
+            w.stages.forEach(function (s) { s.next.forEach(function (n) { if (condRefs(n.when).indexOf(condId) !== -1) out.push(w.name + ' › ' + s.name + ' 화살표'); }); });
+        });
+        b.parts.forEach(function (pt) { pt.stages.forEach(function (s) { s.next.forEach(function (n) { if (condRefs(n.when).indexOf(condId) !== -1) out.push('부품 ' + pt.name + ' › ' + s.name); }); }); });
+        b.conditions.forEach(function (x) { if (x.id !== condId && condRefs(x.cond).indexOf(condId) !== -1) out.push('조건 부품 ' + x.name); });
+        return out;
+    }
 
     /* ---------------- 흐름도 배치 (편집 도구·case-note 🧭 팝업 공용, 그리기는 각자) ---------------- */
 
@@ -4110,6 +4489,9 @@ var WFCore = (function () {
     return {
         FORMAT: FORMAT, VERSION: VERSION,
         normalizeCondition: normalizeCondition, evalCondition: evalCondition, describeCondition: describeCondition, caseContext: caseContext,
+        OPS: OPS, COMPARE_OPS: COMPARE_OPS, TEXT_FIELDS: TEXT_FIELDS, DATE_FIELDS: DATE_FIELDS, parseNumber: parseNumber, condRefs: condRefs, mapCondStages: mapCondStages,
+        makePart: makePart, partEnds: partEnds, insertPart: insertPart, partInstances: partInstances, resyncPartInstance: resyncPartInstance,
+        importParts: importParts, conditionUsers: conditionUsers, stageNamer: stageNamer,
         normalizeBundle: normalizeBundle, validateBundle: validateBundle, emptyBundle: emptyBundle,
         recommendWorkflows: recommendWorkflows, nextOptions: nextOptions, previewForm: previewForm,
         formsFromCaseNote: formsFromCaseNote, diffForms: diffForms, applyFormDiff: applyFormDiff,
@@ -7538,7 +7920,7 @@ var WFCore = (function () {
                 const sel = w.stages.find(s => s.id === this.wfView.stageId) || st.stage || w.stages.find(s => s.id === w.startStageId) || w.stages[0];
                 // 추천 강조: 현재 위치가 있으면 그 단계의 조건 맞는 다음 단계, 없으면 시작 단계
                 const rec = {};
-                if (cur) WFCore.nextOptions(w, cur, c, this.template).forEach(o => { if (o.recommended) rec[o.to] = true; });
+                if (cur) WFCore.nextOptions(w, cur, c, this.template, bundle.conditions).forEach(o => { if (o.recommended) rec[o.to] = true; });
                 else if (w.startStageId) rec[w.startStageId] = true;
 
                 let html = `<div class="wf-head"><b style="font-size:0.95rem;">${esc(w.name)}</b><span class="wf-muted">rev ${w.rev}${w.memo ? ' · ' + esc(w.memo) : ''}</span>
@@ -7564,7 +7946,7 @@ var WFCore = (function () {
                     const w = bundle.workflows.find(x => x.id === r.id) || {};
                     const why = r.matched ? '조건 맞음' : r.general ? '조건 없음(항상 후보)' : '조건 안 맞음';
                     return `<div class="wf-choice ${r.matched ? 'rec' : ''}"><div>
-                            <b>${r.matched ? '⭐ ' : ''}${esc(r.name)}</b> <span class="wf-muted">${why}${w.appliesWhen ? ' · ' + esc(WFCore.describeCondition(w.appliesWhen)) : ''}</span>
+                            <b>${r.matched ? '⭐ ' : ''}${esc(r.name)}</b> <span class="wf-muted">${why}${w.appliesWhen ? ' · ' + esc(WFCore.describeCondition(w.appliesWhen, bundle.conditions)) : ''}</span>
                             ${w.memo ? `<div class="wf-muted">${esc(w.memo)}</div>` : ''}</div>
                         <button type="button" class="btn ${r.matched ? 'btn-primary' : 'btn-secondary'} btn-sm" data-id="${this.escapeAttr(r.id)}" onclick="app.chooseWorkflow(this.getAttribute('data-id'))">${r.id === curId ? '계속 쓰기' : '고르기'}</button></div>`;
                 }).join('');
@@ -7584,7 +7966,7 @@ var WFCore = (function () {
                 L.edges.forEach(e => {
                     const hot = curId && e.from === curId && rec[e.to];
                     edges += `<path d="${e.d}" class="wfe${hot ? ' hot' : ''}${e.when ? ' cond' : ''}" marker-end="url(#${hot ? 'wfArrHot' : 'wfArr'})"/>`;
-                    const text = e.label || (e.when ? WFCore.describeCondition(e.when) : '');
+                    const text = e.label || (e.when ? WFCore.describeCondition(e.when, bundle.conditions, WFCore.stageNamer(w)) : '');
                     if (text) labels += `<text x="${e.lx}" y="${e.ly}" class="wfel${hot ? ' hot' : ''}">${esc(cut(text, 18))}</text>`;
                 });
                 w.stages.forEach(s => {
@@ -7639,7 +8021,7 @@ var WFCore = (function () {
                 if (!items.length) html += '<div class="wf-muted" style="margin-top:0.6rem;">이 단계에는 넣을 항목이 없습니다.</div>';
                 else html += `<div style="margin-top:0.6rem;"><button type="button" class="btn btn-primary btn-sm" onclick="app.insertAllWorkflowItems()" ${left || (!noSuggest && items.some(i => i.kind === 'status' && !i.current)) ? '' : 'disabled'}>이 단계 전부 넣기${left ? ` (${left}개)` : ''}</button> <span class="wf-muted">이미 넣은 항목은 건너뜀</span></div>`;
 
-                const next = WFCore.nextOptions(w, sel.id, c, this.template);
+                const next = WFCore.nextOptions(w, sel.id, c, this.template, bundle.conditions);
                 if (next.length) {
                     html += '<div class="wf-group">➡ 다음 단계 (⭐ = 이 사건 값으로 조건이 맞음)</div>' + next.map(o =>
                         `<button type="button" class="wf-next ${o.recommended ? 'rec' : ''}" data-id="${attr(o.to)}" onclick="app.selectWorkflowStage(this.getAttribute('data-id'))">${o.recommended ? '⭐ ' : ''}${esc(o.toName)}${o.label ? ' · ' + esc(o.label) : ''}${o.when ? ` <span class="wf-muted">(${esc(o.condText)})</span>` : ''}</button>`).join('');

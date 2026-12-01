@@ -17,7 +17,8 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   const errors = [], external = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('request', r => { if (!r.url().startsWith('file:') && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) external.push(r.url()); });
-  page.on('dialog', d => d.accept());
+  let nextPrompt = '';   // prompt 창에 넣을 글자(부품 이름 등)
+  page.on('dialog', d => d.type() === 'prompt' ? d.accept(nextPrompt) : d.accept());
   await page.goto('file://' + file('workflow-builder.html'));
   await page.evaluate(() => localStorage.clear());
   await page.reload();
@@ -142,6 +143,85 @@ const ok = (c, msg) => { if (!c) { fails++; console.log('FAIL', msg); } else con
   ok(await page.$eval(`.diffAccept[value="${f0.id}"]`, el => !el.checked) && (await page.textContent('#diffBody')).includes('이 편집기에서 고친 서식'), 'U11 다시 불러오기: 고친 서식은 덮어쓰기 기본 꺼짐 + 안내');
   await page.click('#diffModal button:has-text("반영")');
   ok((await st()).forms.find(f => f.id === f0.id).title === '고친 제목', 'U11 그대로 반영하면 고친 내용 유지');
+
+  // U12 조건 나무 편집: 묶음 안 묶음·아님·새 조건 종류·조건 부품으로 저장(연결)
+  await page.click('#wfList button:has-text("고소·고발")');
+  const root = '#wfEditor .cond-group.root';
+  await page.click(`${root} > .cond-add button:has-text("+ 묶음")`);
+  let aw = (await st()).workflows.find(x => x.id === 'wf_complaint').appliesWhen;
+  const k = aw.any.length - 1;
+  ok(aw.any[k].all && aw.any[k].all[0].type === 'clue', 'U12 묶음 안에 묶음 추가');
+  const inner = () => page.locator(`${root} > .cond-row`).nth(k);
+  const leafSel = i => inner().locator('.cond-leaf select').nth(i), leafIn = i => inner().locator('.cond-leaf input').nth(i);
+  await leafSel(0).selectOption('field');
+  await leafIn(1).fill('피해금액합계'); await leafIn(1).press('Tab');
+  await leafSel(1).selectOption('gte');
+  await leafIn(2).fill('100만'); await leafIn(2).press('Tab');
+  await inner().locator(':scope > label.neg input').check();
+  aw = (await st()).workflows.find(x => x.id === 'wf_complaint').appliesWhen;
+  ok(JSON.stringify(aw.any[k]) === JSON.stringify({ not: { all: [{ type: 'field', role: '사건', field: '피해금액합계', op: 'gte', value: '100만' }] } }), 'U12 필드 숫자 조건 + 묶음 아님: ' + JSON.stringify(aw.any[k]));
+  ok((await page.textContent('#wfEditor .cond-text')).includes('아님(사건.피해금액합계 100만 이상)'), 'U12 조건 문장');
+  nextPrompt = '금액 작음';
+  await inner().locator(':scope > .cond-acts button:has-text("🧩")').click();
+  b = await st();
+  aw = b.workflows.find(x => x.id === 'wf_complaint').appliesWhen;
+  const lib0 = b.conditions.find(x => x.name === '금액 작음');
+  ok(lib0 && aw.any[k].type === 'ref' && aw.any[k].id === lib0.id && lib0.cond.not, 'U12 조건 부품으로 저장 → 그 자리는 부품 부르기');
+  ok((await page.textContent('#libBody')).includes('금액 작음') && (await page.textContent('#wfEditor .cond-text')).includes('「금액 작음」'), 'U12 조건 부품 목록·문장');
+  await page.locator('#libBody .lib-edit .cond-group.root > .cond-row').first().locator(':scope > label.neg input').click();   // 부품을 고치면(아님 해제) 부르는 곳에 반영
+  ok(!(await st()).conditions.find(x => x.id === lib0.id).cond.all[0].not && (await page.textContent('#wfEditor .cond-text')).includes('「금액 작음」'), 'U12 조건 부품 고치기(연결)');
+  await page.evaluate(id => UI.deleteLib(id), lib0.id);
+  ok((await st()).conditions.some(x => x.id === lib0.id), 'U12 쓰는 곳이 있는 조건 부품은 안 지워짐');
+
+  // U13 단계 부품: 고른 단계 → 부품, 다른 워크플로에 넣기(시작·끝 연결), 원본 고치면 다시 맞추기
+  const wc2 = (await st()).workflows.find(x => x.id === 'wf_complaint');
+  const susq = wc2.stages.find(s => s.name === '피의자 조사'), warr = wc2.stages.find(s => s.name === '영장 신청');
+  await page.click(`#wfEditor .stage-line:has-text("피의자 조사") input`);
+  await page.click(`#wfEditor .stage-line:has-text("영장 신청") input`);
+  nextPrompt = '조사~영장';
+  await page.click('#wfEditor button:has-text("고른 단계를 부품으로")');
+  b = await st();
+  const pt = b.parts.find(x => x.name === '조사~영장');
+  ok(pt && pt.stages.length === 2 && pt.rev === 1 && pt.startStageId === susq.id && (await page.textContent('#partsBody')).includes('조사~영장'), 'U13 고른 단계를 부품으로');
+  await page.click('#wfList button:has-text("인지 사건")');
+  await page.click('#flow .node:has-text("인지·입건")');
+  await page.click(`#partsBody .lib-item:has-text("조사~영장") button:has-text("넣기")`);
+  await page.waitForSelector('#partModal.open');
+  await page.selectOption('#partBody select.ipEnd', 'st_c3');
+  await page.click('#partModal button:has-text("확인")');
+  b = await st();
+  const wcog = b.workflows.find(x => x.id === 'wf_cognize');
+  const got = wcog.stages.filter(s => s.fromPart);
+  const nS = got.find(s => s.fromPart.originStageId === susq.id), nW = got.find(s => s.fromPart.originStageId === warr.id);
+  ok(got.length === 2 && wcog.stages.find(s => s.id === 'st_c1').next.some(n => n.to === nS.id) && nW.next.some(n => n.to === 'st_c3'), 'U13 넣기: 고른 단계 → 부품 시작, 끝 단계 → 고른 단계');
+  ok((await page.textContent('#stageEditor')).includes('원본과 같음') && (await page.textContent('#flow')).includes('피의자 조사'), 'U13 넣은 단계에 부품 표시');
+  // 원본 부품 다시 저장(같은 이름 → rev 2)
+  await page.click('#wfList button:has-text("고소·고발")');
+  await page.click('#flow .node:has-text("영장 신청")');
+  await page.fill('#stageEditor .row input >> nth=0', '영장 신청(개정)'); await page.press('#stageEditor .row input >> nth=0', 'Tab');
+  await page.click(`#wfEditor .stage-line:has-text("피의자 조사") input`);
+  await page.click(`#wfEditor .stage-line:has-text("영장 신청") input`);
+  nextPrompt = '조사~영장';
+  await page.click('#wfEditor button:has-text("고른 단계를 부품으로")');
+  ok((await st()).parts.find(x => x.id === pt.id).rev === 2, 'U13 같은 이름으로 다시 저장 → 덮어쓰기(rev 2)');
+  await page.click('#wfList button:has-text("인지 사건")');
+  await page.click('#flow .node:has-text("피의자 조사") >> nth=1');
+  ok((await page.textContent('#stageEditor')).includes('부품 원본이 바뀜'), 'U13 원본이 바뀌면 표시');
+  await page.click('#stageEditor button:has-text("다시 맞추기")');
+  const wcog2 = (await st()).workflows.find(x => x.id === 'wf_cognize');
+  const nW2 = wcog2.stages.find(s => s.id === nW.id);
+  ok(nW2.name === '영장 신청(개정)' && nW2.next.some(n => n.to === 'st_c3') && !(await page.textContent('#stageEditor')).includes('원본이 바뀜'), 'U13 다시 맞추기: 원본 내용, 바깥 화살표 유지');
+  // 다른 파일에서 부품 가져오기
+  const [dl3] = await Promise.all([page.waitForEvent('download'), page.click('button:has-text("내보내기")')]);
+  const out3 = path.join(tmp, 'wf3.json'); await dl3.saveAs(out3);
+  const ex3 = JSON.parse(fs.readFileSync(out3, 'utf8').replace(/^﻿/, ''));
+  ok(ex3.parts.length === 1 && ex3.conditions.length === 1, 'U13 내보낸 파일에 부품·조건 부품 포함');
+  await page.click('header button:has-text("새로")');
+  await page.setInputFiles('#partsBody >> xpath=.. >> input[type=file]', out3);
+  await page.waitForSelector('#partModal.open');
+  await page.click('#partModal button:has-text("확인")');
+  b = await st();
+  ok(b.parts.length === 1 && b.forms.length === new Set(ex3.parts[0].stages.flatMap(s => s.formIds)).size, 'U13 다른 파일에서 부품 + 쓰는 서식 가져오기');
 
   ok(errors.length === 0, 'U10 페이지 오류 없음 ' + errors.join(' | '));
   ok(external.length === 0, 'U10 외부 요청 0건 ' + external.join(' '));

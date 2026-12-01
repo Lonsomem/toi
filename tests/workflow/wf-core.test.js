@@ -205,4 +205,85 @@ const sample = json('samples/workflow-sample.json');
   ok(W.stageItems(sample, 'wf_complaint', 'nope', c, '2026-12-30').length === 0, 'W9 없는 단계는 빈 목록');
 }
 
+// ---- W11: 조건 확장(ADR-0004) — 상태·글자 칸·필드·숫자·여러 값·비었음·날짜·넣은 단계·조건 부품
+{
+  const c = clone(caseOf('2026-000101'));
+  c.crimeFact = '보이스피싱 조직의 전달책으로'; c.createdAt = '2026-11-01';
+  const cp = c.people.find(p => p.role === 'case');
+  const cf = D.effectivePersonFields(cp, T);
+  const setCase = (name, v) => { const f = T.personRoleFields.case.find(x => x.name === name); if (f) cp.fieldValues[f.id] = v; else { cp.extraFields.push({ id: 'pfx_' + name, name, value: v }); } };
+  setCase('피해금액합계', '285만원'); setCase('일시', '2026.10.18');
+  c.checklist.push({ id: 'x1', text: 'a', done: false, wf: { wfId: 'w', stageId: 'st_warrant', key: 'chk:a' } });
+  const lib = [{ id: 'k1', name: '피의자 특정됨', cond: { type: 'suspectIdentified', roles: ['피의자', '피고소인'], value: true } },
+               { id: 'k2', name: '순환', cond: { type: 'ref', id: 'k3' } }, { id: 'k3', name: '순환2', cond: { type: 'ref', id: 'k2' } }];
+  const ctx = W.caseContext(c, T, { today: '2026-12-01', lib });
+  const E = x => W.evalCondition(x, ctx);
+  ok(E({ type: 'status', value: '수사중' }) && !E({ type: 'status', op: 'ne', value: '수사중' }) && E({ type: 'status', op: 'in', value: '영장신청, 수사중' }), 'W11 상태: 같음·다름·여러 값 중 하나');
+  ok(E({ type: 'text', field: 'crimeFact', value: '보이스피싱' }) && !E({ type: 'text', field: 'reference', op: 'startsWith', value: '보이스' }) && E({ type: 'text', field: 'remarks', op: 'empty' }) === !c.remarks, 'W11 사건 글자 칸: 포함·시작·비었음');
+  ok(E({ type: 'field', role: '사건', field: '피해금액합계', op: 'gte', value: '100만' }) && !E({ type: 'field', role: '사건', field: '피해금액합계', op: 'gte', value: '1,000만' })
+     && E({ type: 'field', role: '사건', field: '피해금액합계', op: 'numEq', value: '2,850,000' }), 'W11 필드 숫자 비교(만원·쉼표)');
+  ok(W.parseNumber('1억 2천만원') === 120000000 && W.parseNumber('') === null && W.parseNumber('없음') === null, 'W11 숫자 읽기: 억·천만');
+  const accName = (c.people.find(p => p.role === 'accused') || {});
+  ok(E({ type: 'field', role: '피고소인', field: '이름', op: 'notEmpty' }) === !!W.caseContext(c, T).people.find(p => p.roleLabel === '피고소인' && p.name)
+     && E({ type: 'field', role: '없는분류', field: '이름', op: 'empty' }), 'W11 관계인 필드: 그 분류 한 명이라도 / 사람이 없으면 빈 값');
+  ok(E({ type: 'daysSince', field: 'createdAt', value: 30 }) && !E({ type: 'daysSince', field: 'createdAt', value: 31 }) && E({ type: 'daysSince', field: '사건.일시', op: 'gte', value: 44 })
+     && E({ type: 'daysSince', field: 'updatedAt', op: 'lte', value: 0 }), 'W11 날짜 경과(생성일·사건공통 필드 날짜)');
+  ok(E({ type: 'stageInserted', stageId: 'st_warrant' }) && E({ type: 'stageInserted', stageId: 'st_send', value: false }), 'W11 단계 항목 넣음(출처 표시)');
+  ok(E({ type: 'ref', id: 'k1' }) === E(lib[0].cond) && !E({ type: 'ref', id: '없음' }) && E({ type: 'ref', id: 'k2' }) === false, 'W11 조건 부품 부르기, 없는 부품·순환은 거짓');
+  ok(E({ all: [{ any: [{ type: 'clue', value: '고소' }, { type: 'clue', value: '고발' }] }, { not: { all: [{ type: 'roleCount', role: '피고소인', value: 2 }] } }] }), 'W11 묶음 안 묶음 + 아님');
+  ok(W.normalizeCondition({ type: 'status', op: 'empty' }) !== null && W.normalizeCondition({ type: 'status', op: 'eq', value: '' }) === null && W.normalizeCondition({ type: 'field', role: '사건', value: 'x' }) === null, 'W11 정규화: 비었음은 값 없어도 됨, 필드 이름 필수');
+  const d = W.describeCondition({ all: [{ type: 'ref', id: 'k1' }, { type: 'field', role: '사건', field: '피해금액합계', op: 'gte', value: '100만' }, { type: 'daysSince', field: 'createdAt', value: 30 }, { type: 'stageInserted', stageId: 's1' }] }, lib, id => id === 's1' ? '영장 신청' : '');
+  ok(d === '「피의자 특정됨」 그리고 사건.피해금액합계 100만 이상 그리고 사건 생성일로부터 30일 이상 지남 그리고 단계 "영장 신청" 항목을 넣었음', 'W11 문장: ' + d);
+  const b = W.normalizeBundle({ conditions: lib.concat([{ id: 'k4', name: '없는 것 부름', cond: { type: 'ref', id: 'zz' } }]), workflows: [{ id: 'w', appliesWhen: { type: 'ref', id: 'nope' }, stages: [{ id: 's' }] }] });
+  const probs = W.validateBundle(b).map(p => p.msg).join(' | ');
+  ok(/없는 조건 부품을 부릅니다\(nope\)/.test(probs) && /순환|돌고 돌아/.test(probs) && /\(zz\)/.test(probs), 'W11 점검: 없는 조건 부품·순환: ' + probs);
+  const rec = W.recommendWorkflows({ conditions: lib, workflows: [{ id: 'a', name: 'A', appliesWhen: { type: 'ref', id: 'k1' }, stages: [] }] }, c, T);
+  ok(rec[0].matched === E(lib[0].cond), 'W11 추천도 조건 부품 사용');
+}
+
+// ---- W12: 단계 부품(복사) — 만들기·넣기·다시 맞추기·다른 파일에서 가져오기
+{
+  const B = W.normalizeBundle(sample);
+  const w = B.workflows[0];
+  w.stages.find(s => s.id === 'st_find').next[0].when = { all: [{ type: 'stageInserted', stageId: 'st_find' }, { type: 'ref', id: 'k1' }] };
+  B.conditions = [{ id: 'k1', name: '특정', cond: { type: 'suspectIdentified', roles: ['피의자'], value: true } }];
+  const part = W.makePart(w, ['st_find', 'st_susq', 'st_stop'], { name: '피의자 특정 수사', now: '2026-12-01 10:00' });
+  ok(part.startStageId === 'st_find' && part.stages.length === 3 && part.stages.find(s => s.id === 'st_susq').next.length === 0, 'W12 부품 만들기: 시작 = 안에서 들어오는 화살표 없는 단계, 바깥 화살표는 뺌');
+  ok(W.partEnds(part).map(s => s.id).join() === 'st_susq,st_stop', 'W12 끝 단계');
+  B.parts = [part];
+  B.workflows.push({ id: 'w2', name: '새 흐름', stages: [{ id: 'a', name: 'A', next: [] }, { id: 'z', name: 'Z', next: [] }], startStageId: 'a' });
+  const r = W.insertPart(B, 'w2', part.id, { fromStageId: 'a', endLinks: { st_susq: 'z' } });
+  const w2 = r.bundle.workflows.find(x => x.id === 'w2');
+  const ins = w2.stages.filter(s => s.fromPart);
+  const nStart = r.startStageId, nFind = ins.find(s => s.fromPart.originStageId === 'st_find');
+  ok(ins.length === 3 && w2.stages.find(s => s.id === 'a').next[0].to === nStart && nFind.id === nStart && !ins.some(s => ['st_find', 'st_susq', 'st_stop'].includes(s.id)), 'W12 넣기: 새 id 로 복사, 고른 단계 → 부품 시작 화살표');
+  ok(ins.find(s => s.fromPart.originStageId === 'st_susq').next.some(n => n.to === 'z') && nFind.next.some(n => n.when && n.when.all[0].stageId === nFind.id && n.when.all[1].id === 'k1'), 'W12 끝 단계 → 이어질 단계, 조건 안 단계 참조도 새 id 로');
+  ok(W.validateBundle(r.bundle).filter(p => p.level === 'error').length === 0 && JSON.stringify(B.workflows.find(x => x.id === 'w2').stages.length) === '2', 'W12 점검 오류 없음, 입력 묶음은 안 바뀜');
+  let pi = W.partInstances(r.bundle, 'w2');
+  ok(pi.length === 1 && pi[0].stageIds.length === 3 && !pi[0].outdated, 'W12 부품 묶음 표시(원본과 같음)');
+  // 원본 부품 고침: 피의자 조사 이름 변경 + 수사중지 단계 빠짐
+  const part2 = W.makePart(w, ['st_find', 'st_susq'], { name: '피의자 특정 수사', id: part.id, rev: 2, now: '2026-12-02 10:00' });
+  part2.stages[1].name = '피의자 조사(개정)';
+  const b2 = W.normalizeBundle(r.bundle); b2.parts = [part2];
+  const stopId = ins.find(s => s.fromPart.originStageId === 'st_stop').id;
+  b2.workflows.find(x => x.id === 'w2').stages.find(s => s.id === 'a').next.push({ to: stopId, label: '', when: null });
+  pi = W.partInstances(b2, 'w2');
+  ok(pi[0].outdated, 'W12 원본이 바뀌면 outdated');
+  const b3 = W.resyncPartInstance(b2, 'w2', pi[0].instanceId);
+  const w3 = b3.workflows.find(x => x.id === 'w2');
+  const susq3 = w3.stages.find(s => s.fromPart && s.fromPart.originStageId === 'st_susq');
+  ok(susq3.name === '피의자 조사(개정)' && susq3.next.some(n => n.to === 'z'), 'W12 다시 맞추기: 내용은 원본대로, 바깥 화살표 유지');
+  ok(!w3.stages.some(s => s.id === stopId) && !w3.stages.find(s => s.id === 'a').next.some(n => n.to === stopId) && !W.partInstances(b3, 'w2')[0].outdated, 'W12 원본에서 빠진 단계·그리로 오는 화살표 삭제, 이제 원본과 같음');
+  // 다른 파일에서 가져오기: 서식·조건 부품 함께, 같은 것은 다시 안 넣음
+  const empty = W.normalizeBundle({ forms: [B.forms[0]] });
+  const im = W.importParts(empty, B, [part.id]);
+  const used = [...new Set(part.stages.flatMap(s => s.formIds))];
+  ok(im.parts === 1 && im.conditions === 1 && im.bundle.forms.length === 1 + used.filter(id => id !== B.forms[0].id).length, 'W12 가져오기: 부품 + 쓰는 서식·조건 부품: ' + JSON.stringify({ p: im.parts, f: im.forms, c: im.conditions }));
+  ok(W.importParts(im.bundle, B, [part.id]).parts === 0, 'W12 같은 부품은 다시 안 가져옴');
+  const clash = W.normalizeBundle(im.bundle); clash.conditions[0].cond = { type: 'clue', value: '인지' };
+  const im2 = W.importParts(W.normalizeBundle({ conditions: clash.conditions }), B, [part.id]);
+  ok(im2.bundle.conditions.length === 2 && im2.bundle.parts[0].stages.find(s => s.id === 'st_find').next[0].when.all[1].id !== 'k1', 'W12 같은 id 인데 내용 다른 조건 부품은 새 id 로');
+  ok(W.conditionUsers(B, 'k1').length === 2 && W.conditionUsers(W.normalizeBundle(r.bundle), 'k1').length === 3, 'W12 조건 부품 쓰는 곳(워크플로·부품)');
+}
+
 finish();
